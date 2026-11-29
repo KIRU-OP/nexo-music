@@ -65,7 +65,7 @@ Built around Telegram voice-chat technology, NEXO focuses on a smooth listening 
 ### ⚡ Extra Features
 
 - 🤖 **Assistant System** — Voice-chat assistant support
-- 🚀 **Playback Optimization** — Faster stream startup\n- ☁️ **Telegram Audio Cache** — Reuse uploaded audio through Kurigram and MongoDB
+- 🚀 **Playback Optimization** — Faster stream startup
 - 📊 **System Statistics** — Monitor bot performance
 - 🌍 **Translation Tools** — Multilingual support
 - 🎨 **AI Integrations** — Optional image-generation features
@@ -148,7 +148,7 @@ docker run -d --restart unless-stopped --env-file .env --name nexo-music nexo-mu
 | `OWNER_ID` | ✅ | Bot owner's Telegram user ID |
 | `LOGGER_ID` | ✅ | Logging group chat ID |
 | `STRING_SESSION` | ✅ | Assistant account session |
-| `MONGO_DB_URI` | ✅ | MongoDB connection string |\n| `TG_CACHE_CHANNEL_ID` | ⬜ | Optional private Telegram channel for persistent audio cache; defaults to `LOGGER_ID` |
+| `MONGO_DB_URI` | ✅ | MongoDB connection string |
 | `COOKIE_URL` | ⬜ | YouTube cookies source, if required |
 | `QUEUE_LIMIT` | ⬜ | Maximum queue size |
 | `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET` | ⬜ | Spotify integration credentials |
