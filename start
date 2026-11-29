@@ -9,7 +9,7 @@ if [ -z "$PYTHON_BIN" ]; then
     exit 1
 fi
 
-# Install the exact Kirugram 2.2.27 source revision; no compatibility shim.
+# Install the maintained Kirugram source revision used by this bot.
 KIRUGRAM_SOURCE="Kirugram @ git+https://github.com/KIRU-OP/Kirugram.git@9e8a88fcf9ab2aab90126fd19770abc555525288"
 "$PYTHON_BIN" -m pip install --disable-pip-version-check --no-input --upgrade --force-reinstall --no-cache-dir "$KIRUGRAM_SOURCE"
 

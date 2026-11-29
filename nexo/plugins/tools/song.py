@@ -261,7 +261,7 @@ async def _download_audio_with_ytdlp(vidid: str, title: str) -> tuple[str | None
 async def _download_song_audio(vidid: str, title: str, mystic) -> tuple[str | None, str | None]:
     async with _song_download_semaphore:
         try:
-            result = await YouTube.download(vidid, mystic, videoid=True)
+            result = await YouTube.download(vidid, mystic, videoid=True, stream=False)
             file_path = result[0] if isinstance(result, tuple) else result
             if _valid_file(file_path):
                 return file_path, None

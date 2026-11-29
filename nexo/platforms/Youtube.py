@@ -1867,7 +1867,37 @@ class YouTubeAPI:
             media_type = "video" if video else "audio"
             return await validate_playable_stream_url(url, media_type)
 
-        def schedule_background_cache(url, filepath, headers=None):
+        async def save_telegram_audio_cache(vid_id, filepath, title=None):
+            try:
+                from nexo.utils.telegram_media_cache import store_telegram_cached_media
+
+                return await store_telegram_cached_media(
+                    str(vid_id), title or log_title, filepath, media_type="audio"
+                )
+            except Exception as exc:
+                logger.warning(
+                    "Telegram audio cache save skipped | video_id=%s | reason=%s",
+                    vid_id,
+                    type(exc).__name__,
+                )
+                return False
+
+        async def get_telegram_audio_cache(vid_id):
+            try:
+                from nexo.utils.telegram_media_cache import get_telegram_cached_media
+
+                return await get_telegram_cached_media(str(vid_id), media_type="audio")
+            except Exception as exc:
+                logger.warning(
+                    "Telegram audio cache lookup skipped | video_id=%s | reason=%s",
+                    vid_id,
+                    type(exc).__name__,
+                )
+                return None
+
+        def schedule_background_cache(
+            url, filepath, headers=None, video_id=None, media_type=None, title=None
+        ):
             if not url or not filepath or cached_media_ready(filepath):
                 return
             existing = self._background_cache_tasks.get(filepath)
@@ -1882,7 +1912,9 @@ class YouTubeAPI:
 
             async def cache_job():
                 try:
-                    await download_from_source(url, filepath, headers)
+                    result = await download_from_source(url, filepath, headers)
+                    if result and video_id and media_type == "audio":
+                        await save_telegram_audio_cache(video_id, result, title)
                     enforce_download_cache_budget()
                 except Exception as exc:
                     logger.warning(f"Background cache failed for {os.path.basename(filepath)}: {exc}")
@@ -2040,7 +2072,9 @@ class YouTubeAPI:
                 (media or {}).get("cache_key") or "-",
                 cache_url == (media or {}).get("play_url"),
             )
-            schedule_background_cache(cache_url, filepath)
+            schedule_background_cache(
+                cache_url, filepath, video_id=vid_id, media_type=media_type, title=log_title
+            )
 
         def fetch_worker_fallback_links_sync(vid_id, media_format):
             if not WORKER_FALLBACK_API_URL or not WORKER_FALLBACK_API_KEY:
@@ -2205,6 +2239,11 @@ class YouTubeAPI:
             if cached_media_ready(filepath):
                 mark_source(vid_id, "audio", "LOCAL CACHE")
                 return filepath, True
+
+            telegram_cached = await get_telegram_audio_cache(vid_id)
+            if cached_media_ready(telegram_cached):
+                mark_source(vid_id, "audio", "TELEGRAM CACHE")
+                return telegram_cached, True
             if os.path.exists(filepath):
                 try:
                     os.remove(filepath)
@@ -2230,6 +2269,7 @@ class YouTubeAPI:
                     return worker_audio_url, False
                 result = await download_from_source(worker_audio_cache_url, filepath)
                 if result:
+                    await save_telegram_audio_cache(vid_id, result, log_title)
                     mark_source(vid_id, "audio", "WORKER PRIMARY")
                     return result, True
                 logger.warning("Worker audio URL download failed, trying xBit fallback.")
@@ -2282,16 +2322,21 @@ class YouTubeAPI:
             if xbit_audio_url:
                 if stream and await validate_stream_source(xbit_audio_url):
                     mark_source(vid_id, "audio", "XBIT FALLBACK")
-                    schedule_background_cache(xbit_audio_url, filepath, headers)
+                    schedule_background_cache(
+                        xbit_audio_url, filepath, headers, video_id=vid_id,
+                        media_type="audio", title=log_title
+                    )
                     return xbit_audio_url, False
                 result = await download_from_source(xbit_audio_url, filepath, headers)
                 if result:
+                    await save_telegram_audio_cache(vid_id, result, log_title)
                     mark_source(vid_id, "audio", "XBIT FALLBACK")
                     return result, True
 
             # Last resort: download from YouTube itself when both configured APIs fail.
             fallback_file = await download_youtube_fallback(vid_id, "audio")
             if fallback_file:
+                await save_telegram_audio_cache(vid_id, fallback_file, log_title)
                 mark_source(vid_id, "audio", "YOUTUBE YT-DLP FALLBACK")
                 return fallback_file, True
 
