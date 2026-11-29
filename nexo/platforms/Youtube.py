@@ -32,6 +32,7 @@ from nexo import LOGGER
 from nexo.utils.database import is_on_off
 from nexo.utils.formatters import time_to_seconds
 from nexo.utils.url_guard import is_safe_media_url
+from nexo.platforms.worker_media_provider import get_worker_media_links, worker_api_configured
 from nexo.security import build_subprocess_env
 from nexo.utils.stream.source_status import set_youtube_source_status
 from nexo.utils.autoplay_context_db import (
@@ -125,12 +126,6 @@ from config import DURATION_LIMIT, YT_API_KEY, YTPROXY_URL, autoclean
 
 logger = LOGGER(__name__)
 
-# Worker API (kept configurable through env for production overrides)
-WORKER_FALLBACK_API_URL = os.getenv(
-    "WORKER_FALLBACK_API_URL",
-    "https://youtubenewapi.skybotsdeveloper.workers.dev",
-).strip()
-WORKER_FALLBACK_API_KEY = os.getenv("WORKER_FALLBACK_API_KEY", "itsmesid").strip()
 YTPROXY = (YTPROXY_URL or "").strip().rstrip("/")
 YT_API_KEY = (YT_API_KEY or "").strip()
 MIN_CACHED_MEDIA_BYTES = 128 * 1024
@@ -389,11 +384,6 @@ STREAM_PREFLIGHT_ENABLED = bool_env("YOUTUBE_STREAM_PREFLIGHT", False)
 DOWNLOAD_CACHE_MAX_BYTES = max(0, int_env("DOWNLOAD_CACHE_MAX_MB", 2048)) * 1024 * 1024
 DOWNLOAD_CACHE_MIN_FREE_BYTES = max(0, int_env("DOWNLOAD_CACHE_MIN_FREE_MB", 512)) * 1024 * 1024
 DOWNLOAD_CACHE_PARTIAL_TTL_SECONDS = max(300, int_env("DOWNLOAD_CACHE_PARTIAL_TTL_SECONDS", 21600))
-WORKER_FALLBACK_API_ATTEMPTS = min(3, max(1, int_env("WORKER_FALLBACK_API_ATTEMPTS", 3)))
-WORKER_FALLBACK_API_RETRY_DELAY_MS = min(
-    5000,
-    max(0, int_env("WORKER_FALLBACK_API_RETRY_DELAY_MS", 1000)),
-)
 
 def build_yt_dlp_args(args: list[str]) -> list[str]:
     return list(args)
@@ -2042,7 +2032,7 @@ class YouTubeAPI:
             )
 
         def log_primary_api_issue(media_type, vid_id, message):
-            if WORKER_FALLBACK_API_URL and WORKER_FALLBACK_API_KEY:
+            if worker_api_configured():
                 logger.info(
                     "xBit fallback API failed | media=%s | video_id=%s | title=%s | reason=%s | next=none",
                     media_type,
@@ -2076,88 +2066,11 @@ class YouTubeAPI:
                 cache_url, filepath, video_id=vid_id, media_type=media_type, title=log_title
             )
 
-        def fetch_worker_fallback_links_sync(vid_id, media_format):
-            if not WORKER_FALLBACK_API_URL or not WORKER_FALLBACK_API_KEY:
-                logger.warning("Worker fallback API URL/key not set. Skipping worker fallback.")
-                return None
-
-            session = None
-            try:
-                session = create_session()
-                api_url = f"{WORKER_FALLBACK_API_URL.rstrip('/')}/api"
-                payload = {
-                    "key": WORKER_FALLBACK_API_KEY,
-                    "url": f"https://youtube.com/watch?v={vid_id}",
-                    "format": media_format,
-                }
-
-                response = None
-                for attempt in range(WORKER_FALLBACK_API_ATTEMPTS):
-                    response = session.get(api_url, params=payload, timeout=25)
-                    if response.status_code not in {429, 500, 502, 503, 504}:
-                        break
-                    if attempt + 1 >= WORKER_FALLBACK_API_ATTEMPTS:
-                        response.raise_for_status()
-                    logger.warning(
-                        "Worker fallback API transient response | format=%s | video_id=%s | "
-                        "status=%s | retry=%s/%s",
-                        media_format,
-                        vid_id,
-                        response.status_code,
-                        attempt + 1,
-                        WORKER_FALLBACK_API_ATTEMPTS,
-                    )
-                    response.close()
-                    time.sleep((WORKER_FALLBACK_API_RETRY_DELAY_MS * (attempt + 1)) / 1000)
-
-                response.raise_for_status()
-                data = response.json()
-
-                if not data.get("success"):
-                    logger.error(
-                        "Worker fallback API failed | format=%s | video_id=%s | title=%s | reason=%s",
-                        media_format,
-                        vid_id,
-                        log_title,
-                        data.get("error", "Unknown error"),
-                    )
-                    return None
-
-                media = select_media_links(data, media_format, prefer_stream=bool(stream))
-                if not media.get("play_url"):
-                    logger.error(
-                        "Worker fallback API failed | format=%s | video_id=%s | title=%s | reason=no media url",
-                        media_format,
-                        vid_id,
-                        log_title,
-                    )
-                    return None
-                logger.info(
-                    "Worker fallback API selected | format=%s | video_id=%s | title=%s | play_link=%s | cache_link=%s",
-                    media_format,
-                    vid_id,
-                    log_title,
-                    media.get("play_key") or "-",
-                    media.get("cache_key") or "-",
-                )
-                return media
-            except Exception as e:
-                logger.error(
-                    "Worker fallback API failed | format=%s | video_id=%s | title=%s | reason=%s",
-                    media_format,
-                    vid_id,
-                    log_title,
-                    str(e),
-                )
-                return None
-            finally:
-                if session:
-                    session.close()
-
         async def get_worker_fallback_links(vid_id, media_format):
-            return await loop.run_in_executor(
-                None, fetch_worker_fallback_links_sync, vid_id, media_format
+            return await get_worker_media_links(
+                vid_id, media_format, prefer_stream=bool(stream)
             )
+
 
         async def download_youtube_fallback(vid_id, media_type):
             """Last-resort download from the canonical YouTube URL via yt-dlp."""
