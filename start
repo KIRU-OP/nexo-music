@@ -9,9 +9,9 @@ if [ -z "$PYTHON_BIN" ]; then
     exit 1
 fi
 
-# Keep the runtime on the published PyPI Kirugram release.
-KIRUGRAM_VERSION="2.2.27"
-"$PYTHON_BIN" -m pip install --disable-pip-version-check --no-input --upgrade "kirugram==${KIRUGRAM_VERSION}"
+# Install the maintained Kirugram source revision used by this bot.
+KIRUGRAM_SOURCE="Kirugram @ git+https://github.com/KIRU-OP/Kirugram.git@9e8a88fcf9ab2aab90126fd19770abc555525288"
+"$PYTHON_BIN" -m pip install --disable-pip-version-check --no-input --upgrade --force-reinstall --no-cache-dir "$KIRUGRAM_SOURCE"
 
 # Verify Kirugram and its PyTgCalls integration before starting the bot.
 "$PYTHON_BIN" - <<'PY'
