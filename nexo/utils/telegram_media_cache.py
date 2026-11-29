@@ -93,6 +93,39 @@ async def get_telegram_cached_media(video_id: str, media_type: str = "audio") ->
         return None
 
 
+async def search_telegram_cached_media(query: str, limit: int = 10) -> list[dict]:
+    """Search previously cached Telegram audio by title when YouTube is unavailable."""
+    term = str(query or "").strip()
+    if not term or len(term) < 2:
+        return []
+
+    collection = _cache_collection()
+    cursor = collection.find(
+        {
+            "media_type": "audio",
+            "title": {"$regex": __import__("re").escape(term), "$options": "i"},
+            "message_id": {"$exists": True},
+        }
+    ).sort("updated_at", -1).limit(max(1, min(int(limit), 25)))
+
+    results = []
+    async for record in cursor:
+        video_id = str(record.get("video_id") or "").strip()
+        title = str(record.get("title") or "").strip()
+        if not video_id or not title:
+            continue
+        results.append({
+            "id": video_id,
+            "title": title,
+            "duration": "None",
+            "link": f"https://www.youtube.com/watch?v={video_id}",
+            "thumbnails": [{"url": f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg"}],
+            "channel": {"name": ""},
+            "cached": True,
+        })
+    return results
+
+
 async def store_telegram_cached_media(
     video_id: str,
     title: str,
