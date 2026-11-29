@@ -323,6 +323,16 @@ def _is_proxies_incompat(exc: Exception) -> bool:
     return isinstance(exc, TypeError) and "proxies" in str(exc)
 
 
+def _is_youtubesearchpython_incompat(exc: Exception) -> bool:
+    if not isinstance(exc, TypeError):
+        return False
+    message = str(exc)
+    return (
+        "can only concatenate str (not \"NoneType\") to str" in message
+        or "proxies" in message
+    )
+
+
 async def search_videos_with_retry(query: str, limit: int = 1) -> list:
     """Return a non-empty list of VideosSearch-style results or raise ValueError."""
     global _VIDEOSSEARCH_BROKEN
@@ -337,13 +347,14 @@ async def search_videos_with_retry(query: str, limit: int = 1) -> list:
             last_exc = ValueError("empty search result")
         except Exception as e:
             last_exc = e
-            if _is_proxies_incompat(e):
+            if _is_youtubesearchpython_incompat(e):
                 _VIDEOSSEARCH_BROKEN = True
-                logger.error(
-                    "youtubesearchpython incompatible with installed httpx "
-                    "(fix: pip install 'httpx<0.28'); using yt-dlp only"
+                logger.warning(
+                    "Disabling youtubesearchpython after an incompatible runtime error; "
+                    "using yt-dlp for subsequent searches | reason=%s",
+                    e,
                 )
-                break  # deterministic error, retrying is pointless
+                break  # deterministic library/runtime error; retrying is pointless
         logger.warning(
             f"VideosSearch attempt {attempt}/{VIDEO_SEARCH_ATTEMPTS} failed "
             f"for {query!r}: {last_exc}"
@@ -927,6 +938,10 @@ class YouTubeAPI:
             return _same_song(seed, {"v": str(cid or ""), "t": ctitle or "", "d": cdur})
 
         async def search_page(text: str, limit: int = 20) -> list:
+            global _VIDEOSSEARCH_BROKEN
+            text = str(text or "").strip()
+            if not text:
+                return []
             if not _VIDEOSSEARCH_BROKEN:
                 try:
                     res = VideosSearch(text, limit=limit)
@@ -934,7 +949,15 @@ class YouTubeAPI:
                     if found:
                         return found
                 except Exception as err:
-                    logger.warning("Autoplay search failed for %s: %s", text, err)
+                    if _is_youtubesearchpython_incompat(err):
+                        _VIDEOSSEARCH_BROKEN = True
+                        logger.warning(
+                            "Disabling youtubesearchpython after runtime incompatibility; "
+                            "switching autoplay to yt-dlp | reason=%s",
+                            err,
+                        )
+                    else:
+                        logger.warning("Autoplay search failed for %s: %s", text, err)
             try:   # fallback: yt-dlp (VideosSearch toot jaye tab bhi autoplay chale)
                 loop = asyncio.get_running_loop()
                 return await loop.run_in_executor(None, _ytdlp_lookup_sync, text, min(limit, 15))
@@ -1232,6 +1255,10 @@ class YouTubeAPI:
             return None, "song"
 
         async def fetch(text: str) -> list:
+            global _VIDEOSSEARCH_BROKEN
+            text = str(text or "").strip()
+            if not text:
+                return []
             out = []
             if not _VIDEOSSEARCH_BROKEN:
                 try:
@@ -1242,7 +1269,15 @@ class YouTubeAPI:
                             break
                         out.extend(page)
                 except Exception as err:
-                    logger.warning("Autoplay context search failed for %s: %s", text, err)
+                    if _is_youtubesearchpython_incompat(err):
+                        _VIDEOSSEARCH_BROKEN = True
+                        logger.warning(
+                            "Disabling youtubesearchpython after context-search runtime "
+                            "incompatibility; using yt-dlp | reason=%s",
+                            err,
+                        )
+                    else:
+                        logger.warning("Autoplay context search failed for %s: %s", text, err)
             if not out:
                 try:
                     loop = asyncio.get_running_loop()
