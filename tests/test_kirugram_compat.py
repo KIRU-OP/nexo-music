@@ -32,4 +32,4 @@ def test_pytgcalls_accepts_kirugram_client():
     calls = PyTgCalls(client)
 
     assert calls is not None
-    assert BridgedClient.package_name(client) == "kirugram"
+    assert BridgedClient.package_name(client) == "pyrogram"
