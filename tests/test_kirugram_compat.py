@@ -8,18 +8,18 @@ def test_kirugram_imports():
     from kirugram import Client, filters
     from kirugram.raw.types import InputGroupCallSlug
 
-    assert kirugram.__version__ == "2.2.28"
-    assert version("Kirugram") == "2.2.28"
+    assert kirugram.__version__ == "2.2.27"
+    assert version("Kirugram") == "2.2.27"
     assert Client is kirugram.Client
     assert filters is kirugram.filters
     assert InputGroupCallSlug is not None
 
 
-def test_start_script_installs_pypi_kurigram_228():
+def test_start_script_installs_pypi_kirugram_227():
     start_script = (Path(__file__).resolve().parents[1] / "start").read_text()
-    assert "kurigram==2.2.28" in start_script
-    assert 'KIRUGRAM_VERSION="2.2.28"' in start_script
-    assert "Expected Kurigram 2.2.28" in start_script
+    assert "kirugram==2.2.27" in start_script
+    assert 'KIRUGRAM_VERSION="2.2.27"' in start_script
+    assert "Expected Kirugram 2.2.27" in start_script
     assert "import kirugram" in start_script
 
 
