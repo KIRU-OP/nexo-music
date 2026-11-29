@@ -80,6 +80,11 @@ async def get_telegram_cached_media(video_id: str, media_type: str = "audio") ->
         )
         return path
     except Exception as exc:
+        # A stale or inaccessible Telegram reference must not block a fresh upload.
+        try:
+            await collection.delete_one(query)
+        except Exception:
+            pass
         logger.warning(
             "Telegram media cache read failed | video_id=%s | reason=%s",
             video_id,
