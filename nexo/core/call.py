@@ -1545,7 +1545,19 @@ class Call:
                 return
 
             elif "vid_" in queued:
-                mystic = await app.send_message(original_chat_id, _["call_7"])
+                try:
+                    mystic = await app.send_message(original_chat_id, _["call_7"])
+                except Exception as err:
+                    # Progress messages are optional. A bot that is not a member
+                    # of the request channel must still be able to continue playback.
+                    if type(err).__name__ != "ChannelPrivate":
+                        raise
+                    LOGGER(__name__).warning(
+                        "Cannot send download status in private channel | chat_id=%s | original_chat_id=%s",
+                        chat_id,
+                        original_chat_id,
+                    )
+                    mystic = _SilentMystic()
                 file_path, direct, source_mode = await self._download_youtube_queue_source(
                     videoid,
                     title,
