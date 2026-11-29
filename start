@@ -9,10 +9,11 @@ if [ -z "$PYTHON_BIN" ]; then
     exit 1
 fi
 
-# Install the published Kirugram release; no repository checkout or compatibility shim.
-"$PYTHON_BIN" -m pip install --disable-pip-version-check --no-input --upgrade "Kirugram==2.2.27"
+# Install the exact Kirugram 2.2.27 source revision; no compatibility shim.
+KIRUGRAM_SOURCE="Kirugram @ git+https://github.com/KIRU-OP/Kirugram.git@9e8a88fcf9ab2aab90126fd19770abc555525288"
+"$PYTHON_BIN" -m pip install --disable-pip-version-check --no-input --upgrade --force-reinstall --no-cache-dir "$KIRUGRAM_SOURCE"
 
-# Verify the installed package and its PyTgCalls integration before starting the bot.
+# Verify Kirugram and its PyTgCalls integration before starting the bot.
 "$PYTHON_BIN" - <<'PY'
 import kirugram
 from kirugram import Client
