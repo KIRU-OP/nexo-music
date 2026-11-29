@@ -7,6 +7,7 @@ dedicated private channel instead.
 from __future__ import annotations
 
 import os
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -103,7 +104,7 @@ async def search_telegram_cached_media(query: str, limit: int = 10) -> list[dict
     cursor = collection.find(
         {
             "media_type": "audio",
-            "title": {"$regex": __import__("re").escape(term), "$options": "i"},
+            "title": {"$regex": re.escape(term), "$options": "i"},
             "message_id": {"$exists": True},
         }
     ).sort("updated_at", -1).limit(max(1, min(int(limit), 25)))
@@ -114,10 +115,15 @@ async def search_telegram_cached_media(query: str, limit: int = 10) -> list[dict
         title = str(record.get("title") or "").strip()
         if not video_id or not title:
             continue
+        duration_seconds = int(record.get("duration_seconds") or 0)
+        duration = (
+            f"{duration_seconds // 60}:{duration_seconds % 60:02d}"
+            if duration_seconds > 0 else "None"
+        )
         results.append({
             "id": video_id,
             "title": title,
-            "duration": "None",
+            "duration": duration,
             "link": f"https://www.youtube.com/watch?v={video_id}",
             "thumbnails": [{"url": f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg"}],
             "channel": {"name": ""},
@@ -173,6 +179,7 @@ async def store_telegram_cached_media(
                     "file_id": media.file_id,
                     "file_unique_id": getattr(media, "file_unique_id", None),
                     "file_size": getattr(media, "file_size", None),
+                    "duration_seconds": int(getattr(media, "duration", 0) or 0),
                     "updated_at": datetime.now(timezone.utc),
                 }
             },
