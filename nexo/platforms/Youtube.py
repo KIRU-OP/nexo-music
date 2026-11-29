@@ -2235,6 +2235,11 @@ class YouTubeAPI:
             return None
 
         async def audio_dl(vid_id):
+            """Use YouTube directly, then persist the audio through Kirugram.
+
+            Existing local and Telegram copies are preferred. No Worker/xBit API
+            is consulted for music audio playback.
+            """
             filepath = os.path.join("downloads", f"{vid_id}.mp3")
             if cached_media_ready(filepath):
                 mark_source(vid_id, "audio", "LOCAL CACHE")
@@ -2244,111 +2249,34 @@ class YouTubeAPI:
             if cached_media_ready(telegram_cached):
                 mark_source(vid_id, "audio", "TELEGRAM CACHE")
                 return telegram_cached, True
+
             if os.path.exists(filepath):
                 try:
                     os.remove(filepath)
-                except Exception:
+                except OSError:
                     pass
+
             if not stream:
                 cached = await wait_for_background_cache(filepath)
                 if cached:
                     return cached, True
 
-            headers = {
-                "x-api-key": f"{YT_API_KEY}",
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
-            }
+            # Direct YouTube retrieval via the existing yt-dlp integration.
+            # The resulting local audio is then copied to Telegram using Kirugram.
+            direct_file = await download_youtube_fallback(vid_id, "audio")
+            if direct_file and cached_media_ready(direct_file):
+                await save_telegram_audio_cache(vid_id, direct_file, log_title)
+                mark_source(vid_id, "audio", "DIRECT YOUTUBE")
+                return direct_file, True
 
-            worker_audio = await get_worker_fallback_links(vid_id, "mp3")
-            if worker_audio:
-                worker_audio_url = worker_audio.get("play_url")
-                worker_audio_cache_url = worker_audio.get("cache_url") or worker_audio_url
-                if stream and await validate_stream_source(worker_audio_url):
-                    mark_source(vid_id, "audio", "WORKER PRIMARY")
-                    schedule_worker_background_cache(worker_audio, filepath, "audio", vid_id)
-                    return worker_audio_url, False
-                result = await download_from_source(worker_audio_cache_url, filepath)
-                if result:
-                    await save_telegram_audio_cache(vid_id, result, log_title)
-                    mark_source(vid_id, "audio", "WORKER PRIMARY")
-                    return result, True
-                logger.warning("Worker audio URL download failed, trying xBit fallback.")
-
-            xbit_audio_url = None
-            if YT_API_KEY and YTPROXY:
-                def fetch_xbit_audio_sync():
-                    # Keep blocking requests off the asyncio event loop. A slow
-                    # fallback API must not freeze VC playback or other chats.
-                    session = requests.Session()
-                    session.mount("http://", HTTPAdapter(max_retries=0))
-                    session.mount("https://", HTTPAdapter(max_retries=0))
-                    try:
-                        response = session.get(
-                            f"{YTPROXY}/info/{vid_id}",
-                            headers=headers,
-                            timeout=(5, 12),
-                        )
-                        response.raise_for_status()
-                        return response.json()
-                    finally:
-                        session.close()
-
-                try:
-                    song_data = await loop.run_in_executor(None, fetch_xbit_audio_sync)
-                    status = song_data.get("status") if isinstance(song_data, dict) else None
-                    if status == "success":
-                        xbit_audio_url = song_data.get("audio_url")
-                    elif status == "error":
-                        log_primary_api_issue(
-                            "audio",
-                            vid_id,
-                            song_data.get("message", "Unknown error from API."),
-                        )
-                    else:
-                        log_primary_api_issue(
-                            "audio",
-                            vid_id,
-                            "unexpected response while fetching audio",
-                        )
-                except requests.exceptions.RequestException as e:
-                    log_primary_api_issue("audio", vid_id, f"network error: {str(e)}")
-                except json.JSONDecodeError as e:
-                    log_primary_api_issue("audio", vid_id, f"invalid response: {str(e)}")
-                except Exception as e:
-                    log_primary_api_issue("audio", vid_id, str(e))
-            else:
-                logger.info("xBit fallback not configured for audio.")
-
-            if xbit_audio_url:
-                if stream and await validate_stream_source(xbit_audio_url):
-                    mark_source(vid_id, "audio", "XBIT FALLBACK")
-                    schedule_background_cache(
-                        xbit_audio_url, filepath, headers, video_id=vid_id,
-                        media_type="audio", title=log_title
-                    )
-                    return xbit_audio_url, False
-                result = await download_from_source(xbit_audio_url, filepath, headers)
-                if result:
-                    await save_telegram_audio_cache(vid_id, result, log_title)
-                    mark_source(vid_id, "audio", "XBIT FALLBACK")
-                    return result, True
-
-            # Last resort: download from YouTube itself when both configured APIs fail.
-            fallback_file = await download_youtube_fallback(vid_id, "audio")
-            if fallback_file:
-                await save_telegram_audio_cache(vid_id, fallback_file, log_title)
-                mark_source(vid_id, "audio", "YOUTUBE YT-DLP FALLBACK")
-                return fallback_file, True
-
-            mark_source(vid_id, "audio", "WORKER PRIMARY + XBIT FALLBACK + YT-DLP", ok=False)
+            mark_source(vid_id, "audio", "DIRECT YOUTUBE + TELEGRAM CACHE", ok=False)
             logger.error(
-                "YouTube source failed | sources=worker_primary,xbit_fallback,ytdlp | media=audio | video_id=%s | title=%s",
+                "Direct YouTube audio retrieval failed | video_id=%s | title=%s",
                 vid_id,
                 log_title,
             )
             return None, True
-        
-        
+
         async def video_dl(vid_id):
             filepath = os.path.join("downloads", f"{vid_id}.mp4")
             if cached_media_ready(filepath):
