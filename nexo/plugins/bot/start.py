@@ -3,7 +3,12 @@ import random
 import time
 from kirugram import filters
 from kirugram.enums import ChatType
-from kirugram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
+from kirugram.types import (
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    LinkPreviewOptions,
+    Message,
+)
 from youtubesearchpython.__future__ import VideosSearch
 
 import config
@@ -195,7 +200,7 @@ async def welcome(client, message: Message):
                             f"https://t.me/{app.username}?start=sudolist",
                             config.SUPPORT_CHAT,
                         ),
-                        disable_web_page_preview=True,
+                        link_preview_options=LinkPreviewOptions(is_disabled=True),
                     )
                     return await app.leave_chat(message.chat.id)
 
