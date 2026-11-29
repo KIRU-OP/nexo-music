@@ -377,6 +377,7 @@ STREAM_PREFLIGHT_TIMEOUT = max(3, int_env("YOUTUBE_STREAM_PREFLIGHT_TIMEOUT", 8)
 STREAM_PREFLIGHT_ENABLED = bool_env("YOUTUBE_STREAM_PREFLIGHT", False)
 DOWNLOAD_CACHE_MAX_BYTES = max(0, int_env("DOWNLOAD_CACHE_MAX_MB", 2048)) * 1024 * 1024
 DOWNLOAD_CACHE_MIN_FREE_BYTES = max(0, int_env("DOWNLOAD_CACHE_MIN_FREE_MB", 512)) * 1024 * 1024
+DOWNLOAD_CACHE_PARTIAL_TTL_SECONDS = max(300, int_env("DOWNLOAD_CACHE_PARTIAL_TTL_SECONDS", 21600))
 WORKER_FALLBACK_API_ATTEMPTS = min(3, max(1, int_env("WORKER_FALLBACK_API_ATTEMPTS", 3)))
 WORKER_FALLBACK_API_RETRY_DELAY_MS = min(
     5000,
@@ -1648,17 +1649,31 @@ class YouTubeAPI:
             total_size = 0
             try:
                 entries = list(os.scandir("downloads"))
-            except OSError:
-                return True
+            except OSError as exc:
+                logger.warning("Unable to inspect YouTube download cache: %s", exc)
+                return False
 
+            stale_partials_removed = 0
+            stale_partials_bytes = 0
+            now = time.time()
             for entry in entries:
                 try:
                     if not entry.is_file():
                         continue
                     name = entry.name.lower()
-                    if name.endswith(".downloading") or not name.endswith(DOWNLOAD_CACHE_EXTENSIONS):
-                        continue
                     stat = entry.stat()
+                    if name.endswith(".downloading"):
+                        # Interrupted downloads must not consume disk space forever.
+                        if now - stat.st_mtime >= DOWNLOAD_CACHE_PARTIAL_TTL_SECONDS:
+                            try:
+                                os.remove(entry.path)
+                                stale_partials_removed += 1
+                                stale_partials_bytes += stat.st_size
+                            except OSError:
+                                pass
+                        continue
+                    if not name.endswith(DOWNLOAD_CACHE_EXTENSIONS):
+                        continue
                 except OSError:
                     continue
                 total_size += stat.st_size
@@ -1707,14 +1722,31 @@ class YouTubeAPI:
                     removed,
                     removed_bytes,
                 )
+            if stale_partials_removed:
+                logger.info(
+                    "YouTube cache cleanup removed %s stale partial download(s) (%s bytes).",
+                    stale_partials_removed,
+                    stale_partials_bytes,
+                )
 
-            return (
+            budget_ok = (
                 (not DOWNLOAD_CACHE_MAX_BYTES or total_size <= DOWNLOAD_CACHE_MAX_BYTES)
                 and (
                     not DOWNLOAD_CACHE_MIN_FREE_BYTES
                     or free_bytes >= DOWNLOAD_CACHE_MIN_FREE_BYTES
                 )
             )
+            if not budget_ok:
+                logger.warning(
+                    "YouTube cache remains over budget | cached_bytes=%s | max_bytes=%s | "
+                    "free_bytes=%s | min_free_bytes=%s | protected_files=%s",
+                    total_size,
+                    DOWNLOAD_CACHE_MAX_BYTES,
+                    free_bytes,
+                    DOWNLOAD_CACHE_MIN_FREE_BYTES,
+                    len(protected),
+                )
+            return budget_ok
 
         async def download_with_ytdlp(url, filepath, headers=None, max_retries=3):
             default_headers = {
