@@ -9,11 +9,11 @@ if [ -z "$PYTHON_BIN" ]; then
     exit 1
 fi
 
-# Install the exact Kirugram 2.2.27 source revision; no compatibility shim.
-KIRUGRAM_SOURCE="Kirugram @ git+https://github.com/KIRU-OP/Kirugram.git@9e8a88fcf9ab2aab90126fd19770abc555525288"
-"$PYTHON_BIN" -m pip install --disable-pip-version-check --no-input --upgrade --force-reinstall --no-cache-dir "$KIRUGRAM_SOURCE"
+# Keep the runtime on the published PyPI Kurigram release.
+KIRUGRAM_VERSION="2.2.28"
+"$PYTHON_BIN" -m pip install --disable-pip-version-check --no-input --upgrade "kurigram==${KIRUGRAM_VERSION}"
 
-# Verify Kirugram and its PyTgCalls integration before starting the bot.
+# Verify Kurigram and its PyTgCalls integration before starting the bot.
 "$PYTHON_BIN" - <<'PY'
 import kirugram
 from kirugram import Client
@@ -21,9 +21,9 @@ from kirugram.raw.types import InputGroupCallSlug
 from pytgcalls import PyTgCalls
 
 version = getattr(kirugram, "__version__", None)
-print(f"Loaded Kirugram {version or 'unknown'} from {kirugram.__file__}")
-if version != "2.2.27":
-    raise RuntimeError(f"Expected Kirugram 2.2.27, got {version!r}")
+print(f"Loaded Kurigram {version or 'unknown'} from {kirugram.__file__}")
+if version != "2.2.28":
+    raise RuntimeError(f"Expected Kurigram 2.2.28, got {version!r}")
 
 if InputGroupCallSlug is None:
     raise RuntimeError("Kirugram raw type InputGroupCallSlug is unavailable")
