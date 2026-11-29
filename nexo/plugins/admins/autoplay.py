@@ -3,7 +3,12 @@ from kirugram.enums import ChatMemberStatus
 from kirugram.types import CallbackQuery, InlineKeyboardMarkup, Message
 
 from nexo import app
-from nexo.utils.database import get_autoplay, get_cmode, set_autoplay
+from nexo.utils.database import (
+    enable_autoplay_exclusive,
+    get_autoplay,
+    get_cmode,
+    set_autoplay,
+)
 from nexo.utils.decorators.admins import AdminActual
 from nexo.utils.inline import close_markup
 from nexo.utils.inline.play import autoplay_button, set_autoplay_ui
@@ -42,7 +47,7 @@ async def autoplay_control(_, message: Message, strings):
 
     state = message.text.split(None, 1)[1].strip().lower()
     if state in {"on", "enable", "enabled", "yes"}:
-        await set_autoplay(chat_id, True)
+        await enable_autoplay_exclusive(chat_id)
         set_autoplay_ui(chat_id, True)
         return await message.reply_text(
             strings["admin_50"].format(message.from_user.mention),
