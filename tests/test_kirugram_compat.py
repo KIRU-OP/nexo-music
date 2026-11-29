@@ -15,11 +15,11 @@ def test_kirugram_imports():
     assert InputGroupCallSlug is not None
 
 
-def test_start_script_installs_pypi_kirugram_227():
+def test_start_script_installs_pinned_kirugram_source():
     start_script = (Path(__file__).resolve().parents[1] / "start").read_text()
-    assert "kirugram==2.2.27" in start_script
-    assert 'KIRUGRAM_VERSION="2.2.27"' in start_script
-    assert "Expected Kirugram 2.2.27" in start_script
+    assert "Kirugram @ git+https://github.com/KIRU-OP/Kirugram.git@9e8a88fcf9ab2aab90126fd19770abc555525288" in start_script
+    assert "--force-reinstall --no-cache-dir" in start_script
+    assert "Kirugram 2.2.27 and PyTgCalls compatibility OK" in start_script
     assert "import kirugram" in start_script
 
 
