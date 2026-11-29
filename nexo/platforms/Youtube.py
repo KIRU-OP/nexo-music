@@ -377,6 +377,17 @@ async def search_videos_with_retry(query: str, limit: int = 1) -> list:
             logger.warning(f"yt-dlp lookup attempt {attempt}/2 failed for {query!r}: {e}")
             await asyncio.sleep(VIDEO_SEARCH_RETRY_DELAY)
 
+    # If YouTube search is unavailable, let users find tracks already stored in Telegram.
+    try:
+        from nexo.utils.telegram_media_cache import search_telegram_cached_media
+
+        cached_results = await search_telegram_cached_media(query, limit=limit)
+        if cached_results:
+            logger.info("YouTube search offline; using Telegram cache | query=%s", query)
+            return cached_results
+    except Exception as cache_exc:
+        logger.warning("Telegram cache search failed | query=%s | reason=%s", query, type(cache_exc).__name__)
+
     raise ValueError(f"Failed to fetch track details: {last_exc}")
 
 
