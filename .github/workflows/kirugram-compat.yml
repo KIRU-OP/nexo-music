@@ -26,5 +26,5 @@ jobs:
           python -m pip install "Kirugram @ git+https://github.com/KIRU-OP/Kirugram.git@9e8a88fcf9ab2aab90126fd19770abc555525288" "ntgcalls==2.2.5" "py-tgcalls==2.3.3" pytest
       - name: Compile NEXO Python files
         run: python -m compileall -q config.py nexo tests
-      - name: Test Kirugram imports and PyTgCalls bridge
-        run: python -m pytest -q tests/test_kirugram_compat.py
+      - name: Run complete test suite
+        run: python -m pytest -q tests
