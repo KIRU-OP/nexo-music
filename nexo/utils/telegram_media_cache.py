@@ -116,6 +116,19 @@ async def search_telegram_cached_media(query: str, limit: int = 10) -> list[dict
         if not video_id or not title:
             continue
         duration_seconds = int(record.get("duration_seconds") or 0)
+        if duration_seconds <= 0:
+            # Older cache records may predate duration metadata; read it from Telegram.
+            try:
+                from nexo import app
+                chat_id = int(record.get("cache_chat_id") or _cache_chat_id() or 0)
+                message_id = int(record.get("message_id") or 0)
+                if chat_id and message_id:
+                    cached_message = await app.get_messages(chat_id, message_id)
+                    duration_seconds = int(
+                        getattr(getattr(cached_message, "audio", None), "duration", 0) or 0
+                    )
+            except Exception:
+                duration_seconds = 0
         duration = (
             f"{duration_seconds // 60}:{duration_seconds % 60:02d}"
             if duration_seconds > 0 else "None"
