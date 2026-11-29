@@ -2425,6 +2425,8 @@ class YouTubeAPI:
         elif songaudio:
             await loop.run_in_executor(None, song_audio_dl)
             fpath = f"downloads/{title}.mp3"
+            if cached_media_ready(fpath):
+                await save_telegram_audio_cache(vid_id, fpath, title)
             return fpath
         elif video:
             downloaded_file, direct = await video_dl(vid_id)
