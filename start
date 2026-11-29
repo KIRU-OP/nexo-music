@@ -10,7 +10,7 @@ if [ -z "$PYTHON_BIN" ]; then
 fi
 
 # Install the released Kirugram 2.2.27 tag from the project's own repository.
-KIRUGRAM_SOURCE="Kirugram @ git+https://github.com/KIRU-OP/Kirugram.git@2.2.27"
+KIRUGRAM_SOURCE="Kirugram @ git+https://github.com/KIRU-OP/Kirugram.git@9e8a88fcf9ab2aab90126fd19770abc555525288"
 "$PYTHON_BIN" -m pip install --disable-pip-version-check --no-input --upgrade --force-reinstall --no-cache-dir "$KIRUGRAM_SOURCE"
 
 # Keep startup diagnostics specific: don't depend on PyTgCalls' internal Pyrogram label.
@@ -18,10 +18,6 @@ KIRUGRAM_SOURCE="Kirugram @ git+https://github.com/KIRU-OP/Kirugram.git@2.2.27"
 import kirugram
 from kirugram import Client
 from kirugram.raw.types import InputGroupCallSlug
-from kirugram_pytgcalls_compat import install_pytgcalls_compat
-
-install_pytgcalls_compat()
-
 from pytgcalls import PyTgCalls
 
 print(f"Loaded Kirugram {getattr(kirugram, '__version__', 'unknown')} from {kirugram.__file__}")
