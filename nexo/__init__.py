@@ -1,3 +1,13 @@
+from kirugram.compat.pytgcalls import install as _install_pytgcalls_compat
+
+if not _install_pytgcalls_compat():
+    raise RuntimeError(
+        "Could not initialize PyTgCalls compatibility for Kirugram. "
+        "Check the installed Kirugram and PyTgCalls versions."
+    )
+
+del _install_pytgcalls_compat
+
 from nexo.core.bot import JARVIS
 from nexo.core.dir import dirr
 from nexo.core.git import git
