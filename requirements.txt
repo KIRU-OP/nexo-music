@@ -12,7 +12,7 @@ gtts
 heroku3
 httpx<0.28
 indic-transliteration
-Kirugram==2.2.28
+Kirugram @ git+https://github.com/KIRU-OP/Kirugram.git@ccc63e06ea5221b954740e5bac85015f84cef3f7
 motor
 nekosbest
 numpy
