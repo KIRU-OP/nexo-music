@@ -929,18 +929,47 @@ class YouTubeAPI:
         elif "&si=" in link:
             link = link.split("&si=")[0]
 
-        result = (await search_videos_with_retry(link, limit=1))[0]
-        title = result["title"]
-        duration_min = result["duration"]
-        vidid = result["id"]
-        yturl = result["link"]
-        thumbnail = result["thumbnails"][0]["url"].split("?")[0]
+        # This method is called with an exact YouTube URL/video ID.
+        # Never send that URL through VideosSearch: some search providers treat
+        # it as a query and return an unrelated first result.
+        def extract_exact_video():
+            options = {
+                "quiet": True,
+                "no_warnings": True,
+                "skip_download": True,
+                "noplaylist": True,
+                "socket_timeout": 20,
+            }
+            with yt_dlp.YoutubeDL(options) as ydl:
+                return ydl.extract_info(link, download=False)
+
+        loop = asyncio.get_running_loop()
+        result = await asyncio.wait_for(
+            loop.run_in_executor(None, extract_exact_video),
+            timeout=35,
+        )
+        if not result or result.get("_type") == "playlist":
+            raise ValueError("YouTube URL did not resolve to a single video")
+
+        vidid = result.get("id")
+        if not vidid:
+            raise ValueError("YouTube did not return a video ID")
+
+        title = result.get("title") or "YouTube Live"
+        duration_min = _format_duration(result.get("duration"))
+        thumbnail = result.get("thumbnail")
+        if not thumbnail:
+            thumbs = result.get("thumbnails") or []
+            thumbnail = thumbs[-1].get("url") if thumbs else None
+        thumbnail = thumbnail or f"https://i.ytimg.com/vi/{vidid}/hqdefault.jpg"
+        yturl = result.get("webpage_url") or f"{self.base}{vidid}"
+
         track_details = {
             "title": title,
             "link": yturl,
             "vidid": vidid,
             "duration_min": duration_min,
-            "thumb": thumbnail,
+            "thumb": thumbnail.split("?")[0],
         }
         return track_details, vidid
 
