@@ -882,6 +882,43 @@ class YouTubeAPI:
             result = []
         return result
 
+    async def is_live(self, link_or_id: str) -> bool:
+        """Return True only when yt-dlp confirms the YouTube video is live now."""
+        value = str(link_or_id or "").strip()
+        if not value:
+            return False
+        if re.fullmatch(r"[A-Za-z0-9_-]{11}", value):
+            value = f"{self.base}{value}"
+        if not is_safe_media_url(value):
+            return False
+
+        args = build_yt_dlp_args([
+            "yt-dlp",
+            "--dump-single-json",
+            "--skip-download",
+            "--no-warnings",
+            "--no-playlist",
+            value,
+        ])
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                *args,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+                env=build_subprocess_env(),
+            )
+            stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=25)
+            if proc.returncode != 0 or not stdout:
+                return False
+            info = json.loads(stdout.decode("utf-8", errors="replace"))
+            return (
+                info.get("is_live") is True
+                or str(info.get("live_status", "")).lower() == "is_live"
+            )
+        except (asyncio.TimeoutError, json.JSONDecodeError, OSError, Exception) as exc:
+            LOGGER.warning("YouTube live status check failed for %s: %s", value, exc)
+            return False
+
     async def track(self, link: str, videoid: Union[bool, str] = None):
         if videoid:
             link = self.base + link
