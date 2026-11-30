@@ -882,74 +882,9 @@ class YouTubeAPI:
             result = []
         return result
 
-    async def is_live(self, link_or_id: str) -> bool:
-        """Return True only when yt-dlp confirms the YouTube video is live now."""
-        value = str(link_or_id or "").strip()
-        if not value:
-            return False
-        if re.fullmatch(r"[A-Za-z0-9_-]{11}", value):
-            value = f"{self.base}{value}"
-        if not is_safe_media_url(value):
-            return False
-
-        args = build_yt_dlp_args([
-            "yt-dlp",
-            "--dump-single-json",
-            "--skip-download",
-            "--no-warnings",
-            "--no-playlist",
-            value,
-        ])
-        try:
-            proc = await asyncio.create_subprocess_exec(
-                *args,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-                env=build_subprocess_env(),
-            )
-            stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=25)
-            if proc.returncode != 0 or not stdout:
-                return False
-            info = json.loads(stdout.decode("utf-8", errors="replace"))
-            return (
-                info.get("is_live") is True
-                or str(info.get("live_status", "")).lower() == "is_live"
-            )
-        except (asyncio.TimeoutError, json.JSONDecodeError, OSError, Exception) as exc:
-            LOGGER.warning("YouTube live status check failed for %s: %s", value, exc)
-            return False
-
     async def track(self, link: str, videoid: Union[bool, str] = None):
         if videoid:
-            link = self.base + str(link)
-        link = str(link or "").strip()
-        if not link:
-            raise ValueError("YouTube search query is empty")
-
-        # Plain text (e.g. /play jatajut) is a search query, not a URL.
-        # Route it through the search providers; yt-dlp fallback uses ytsearch.
-        if not link.startswith(("http://", "https://")):
-            results = await search_videos_with_retry(link, limit=1)
-            if not results:
-                raise ValueError(f"No YouTube results found for: {link}")
-            result = results[0]
-            vidid = result.get("id")
-            if not vidid:
-                raise ValueError("YouTube search result has no video ID")
-            thumbnails = result.get("thumbnails") or []
-            thumbnail = (
-                thumbnails[0].get("url") if thumbnails else None
-            ) or f"https://i.ytimg.com/vi/{vidid}/hqdefault.jpg"
-            duration_min = result.get("duration") or "None"
-            track_details = {
-                "title": result.get("title") or link,
-                "link": result.get("link") or f"{self.base}{vidid}",
-                "vidid": vidid,
-                "duration_min": duration_min,
-                "thumb": thumbnail.split("?")[0],
-            }
-            return track_details, vidid
-
+            link = self.base + link
         if "&" in link:
             link = link.split("&")[0]
         if "?si=" in link:
@@ -957,45 +892,19 @@ class YouTubeAPI:
         elif "&si=" in link:
             link = link.split("&si=")[0]
 
-        # Exact YouTube URLs must be resolved directly, never treated as search.
-        def extract_exact_video():
-            options = {
-                "quiet": True,
-                "no_warnings": True,
-                "skip_download": True,
-                "noplaylist": True,
-                "socket_timeout": 20,
-            }
-            with yt_dlp.YoutubeDL(options) as ydl:
-                return ydl.extract_info(link, download=False)
-
-        loop = asyncio.get_running_loop()
-        result = await asyncio.wait_for(
-            loop.run_in_executor(None, extract_exact_video),
-            timeout=35,
-        )
-        if not result or result.get("_type") == "playlist":
-            raise ValueError("YouTube URL did not resolve to a single video")
-
-        vidid = result.get("id")
-        if not vidid:
-            raise ValueError("YouTube did not return a video ID")
-
-        title = result.get("title") or "YouTube Live"
-        duration_min = _format_duration(result.get("duration"))
-        thumbnail = result.get("thumbnail")
-        if not thumbnail:
-            thumbs = result.get("thumbnails") or []
-            thumbnail = thumbs[-1].get("url") if thumbs else None
-        thumbnail = thumbnail or f"https://i.ytimg.com/vi/{vidid}/hqdefault.jpg"
-        yturl = result.get("webpage_url") or f"{self.base}{vidid}"
+        result = (await search_videos_with_retry(link, limit=1))[0]
+        title = result["title"]
+        duration_min = result["duration"]
+        vidid = result["id"]
+        yturl = result["link"]
+        thumbnail = result["thumbnails"][0]["url"].split("?")[0]
 
         track_details = {
             "title": title,
             "link": yturl,
             "vidid": vidid,
             "duration_min": duration_min,
-            "thumb": thumbnail.split("?")[0],
+            "thumb": thumbnail,
         }
         return track_details, vidid
 
