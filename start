@@ -3,11 +3,25 @@ set -e
 
 ulimit -n 65535 2>/dev/null || ulimit -n 4096 2>/dev/null || true
 
-PYTHON_BIN="$(command -v python3)"
+if [ -x ".venv/bin/python" ]; then
+    PYTHON_BIN=".venv/bin/python"
+else
+    PYTHON_BIN="$(command -v python3.12 || true)"
+fi
 if [ -z "$PYTHON_BIN" ]; then
-    echo "Python 3 was not found. Activate the project's virtual environment first."
+    echo "Python 3.12 was not found. Install it or create .venv with Python 3.12."
     exit 1
 fi
+
+"$PYTHON_BIN" - <<'PY'
+import sys
+if sys.version_info[:2] != (3, 12):
+    raise SystemExit(
+        f"NEXO requires Python 3.12; found {sys.version.split()[0]}. "
+        "Recreate .venv with python3.12 -m venv .venv."
+    )
+print(f"Using Python {sys.version.split()[0]}")
+PY
 
 # Install the exact Kirugram 2.2.27 source revision; no compatibility shim.
 KIRUGRAM_SOURCE="Kirugram @ git+https://github.com/KIRU-OP/Kirugram.git@9e8a88fcf9ab2aab90126fd19770abc555525288"
