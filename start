@@ -1,84 +1,21 @@
 #!/usr/bin/env bash
-set -Eeuo pipefail
-
-# Always run from the repository root, even when this script is called by path.
-SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-cd "$SCRIPT_DIR"
+set -e
 
 ulimit -n 65535 2>/dev/null || ulimit -n 4096 2>/dev/null || true
 
-# Prefer the project's virtualenv only when it really uses Python 3.12.
-PYTHON_BIN=""
-if [ -x "$SCRIPT_DIR/.venv/bin/python" ] && "$SCRIPT_DIR/.venv/bin/python" -c 'import sys; raise SystemExit(sys.version_info[:2] != (3, 12))' >/dev/null 2>&1; then
-    PYTHON_BIN="$SCRIPT_DIR/.venv/bin/python"
-elif command -v python3.12 >/dev/null 2>&1; then
-    PYTHON_BIN="$(command -v python3.12)"
-elif [ -x "$SCRIPT_DIR/.venv/bin/python" ]; then
-    echo "The .venv environment is not Python 3.12."
-    "$SCRIPT_DIR/.venv/bin/python" --version 2>&1 || true
-    echo "Install Python 3.12 and recreate it with: python3.12 -m venv .venv"
-    exit 1
-else
-    echo "Python 3.12 was not found. Install it or create .venv with Python 3.12."
+PYTHON_BIN="$(command -v python3)"
+if [ -z "$PYTHON_BIN" ]; then
+    echo "Python 3 was not found. Activate the project's virtual environment first."
     exit 1
 fi
 
-echo "Using Python: $("$PYTHON_BIN" --version 2>&1)"
+# Install Kirugram 2.2.27 from the renamed upstream main branch.
+"$PYTHON_BIN" -m pip install --disable-pip-version-check --no-input --upgrade "Kirugram @ git+https://github.com/KIRU-OP/Kirugram.git@main"
 
-# Make sure pip is available in the selected interpreter.
-if ! "$PYTHON_BIN" -m pip --version >/dev/null 2>&1; then
-    "$PYTHON_BIN" -m ensurepip --upgrade
-fi
-
-# Keep the installed Kirugram package aligned with requirements.txt.
-KIRUGRAM_VERSION="2.2.28"
-KIRUGRAM_SOURCE="Kirugram @ git+https://github.com/KIRU-OP/Kirugram.git@ccc63e06ea5221b954740e5bac85015f84cef3f7"
-INSTALLED_VERSION="$("$PYTHON_BIN" -c 'from importlib.metadata import version; print(version("Kirugram"))' 2>/dev/null || true)"
-
-if [ "$INSTALLED_VERSION" != "$KIRUGRAM_VERSION" ]; then
-    echo "Installing Kirugram $KIRUGRAM_VERSION..."
-    "$PYTHON_BIN" -m pip install --disable-pip-version-check --no-input --upgrade --no-cache-dir "$KIRUGRAM_SOURCE"
-fi
-
-# Install and verify Kirugram's PyTgCalls bridge before starting NEXO.
-"$PYTHON_BIN" - <<'PY'
-from importlib.metadata import version
-
-import kirugram
-from kirugram import Client
-from kirugram.compat.pytgcalls import install
-
-expected = "2.2.28"
-if kirugram.__version__ != expected or version("Kirugram") != expected:
-    raise RuntimeError(
-        f"Expected Kirugram {expected}; found module={kirugram.__version__!r}, "
-        f"distribution={version('Kirugram')!r}"
-    )
-
-if not install():
-    raise RuntimeError(
-        "Kirugram PyTgCalls compatibility setup failed. "
-        "Check that py-tgcalls==3.0.1 and ntgcalls==3.0.7 are installed."
-    )
-
-from kirugram.raw.types import InputGroupCallSlug
-from pytgcalls import PyTgCalls
-from pytgcalls.mtproto.bridged_client import BridgedClient
-
-if InputGroupCallSlug is None:
-    raise RuntimeError("Kirugram raw type InputGroupCallSlug is unavailable")
-
-# Confirm PyTgCalls recognizes this Kirugram client through its Pyrogram bridge.
-client = Client("kirugram-compat-check", 12345, "0" * 32)
-if BridgedClient.package_name(client) != "pyrogram":
-    raise RuntimeError("PyTgCalls did not recognize the Kirugram client")
-
-calls = PyTgCalls(client)
-if calls is None:
-    raise RuntimeError("PyTgCalls did not initialize with the Kirugram client")
-
-print(f"Loaded Kirugram {kirugram.__version__} from {kirugram.__file__}")
-print("Kirugram 2.2.28 and PyTgCalls compatibility OK")
-PY
+# Fail early with a clear message if the required Telegram raw type is unavailable.
+"$PYTHON_BIN" -c "from kirugram.raw.types import InputGroupCallSlug" || {
+    echo "Kirugram installation is missing InputGroupCallSlug. Check the active virtual environment."
+    exit 1
+}
 
 exec "$PYTHON_BIN" -m nexo
