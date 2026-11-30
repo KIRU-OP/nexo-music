@@ -1,4 +1,4 @@
-name: Kirugram 2.2.27 Compatibility Checks
+name: Kirugram 2.2.28 and PyTgCalls 3.0.1 Compatibility Checks
 
 on:
   pull_request:
