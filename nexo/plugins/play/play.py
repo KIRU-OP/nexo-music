@@ -270,14 +270,6 @@ async def play_command(
             else:
                 try:
                     details, track_id = await YouTube.track(url)
-                    # Some search providers report an elapsed duration for live streams.
-                    # Confirm the actual YouTube live state instead of trusting duration.
-                    if "/live/" in url.lower():
-                        try:
-                            if await YouTube.is_live(track_id):
-                                details["duration_min"] = None
-                        except Exception:
-                            pass
                 except Exception as e:
                     await log_play_failure("YouTube Track", e, query_text=url, stream_label="Youtube Track")
                     return await mystic.edit_text(_["play_3"])
