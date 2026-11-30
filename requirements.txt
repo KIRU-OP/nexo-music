@@ -12,15 +12,15 @@ gtts
 heroku3
 httpx<0.28
 indic-transliteration
-Kirugram @ git+https://github.com/KIRU-OP/Kirugram.git@36b106e3b5f3af0cd313b0fc50a94c3c6c65ad4f
+Kirugram @ git+https://github.com/KIRU-OP/Kirugram.git@ccc63e06ea5221b954740e5bac85015f84cef3f7
 motor
 nekosbest
 numpy
 opencv-python
 pillow==12.3.0
 psutil
-ntgcalls==2.2.5
-py-tgcalls==2.3.3
+ntgcalls==3.0.7
+py-tgcalls==3.0.1
 pycryptodome
 pydub
 proxies
@@ -36,6 +36,6 @@ SpeechRecognition
 spotipy
 tgcrypto
 unidecode
-yt-dlp==2026.7.4
+yt-dlp==2026.11.23
 youtube-search-python
 ytmusicapi>=1.8.4
