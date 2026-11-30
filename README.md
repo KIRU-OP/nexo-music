@@ -103,13 +103,13 @@ git clone https://github.com/KIRU-OP/nexo-music
 cd nexo-music
 
 apt update
-apt install -y git ffmpeg python3-venv python3-full
+apt install -y git ffmpeg python3.12 python3.12-venv python3.12-dev
 
-python3 -m venv venv
-source venv/bin/activate
+python3.12 -m venv .venv
+source .venv/bin/activate
 
 python -m pip install --upgrade pip setuptools wheel
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 
 cp sample.env .env
 ```
