@@ -120,9 +120,14 @@ update_system(){
 }
 
 install_prereqs(){
-  run "$APTLOG" "Installing python3, pip, venv, curl, ffmpeg, build tools" \
+  run "$APTLOG" "Installing base tools, Python and ffmpeg build dependencies" \
     $SUDO apt-get install -yq python3 python3-pip python3-venv curl ca-certificates gnupg \
-      ffmpeg build-essential python3-dev git || warn "Some packages failed, continuing"
+      ffmpeg build-essential python3-dev git || warn "Some base packages failed, continuing"
+
+  # Prefer distro-provided Python 3.12 packages when available.
+  run "$APTLOG" "Installing Python 3.12 and venv support" \
+    $SUDO apt-get install -yq python3.12 python3.12-venv python3.12-dev \
+    || warn "Python 3.12 packages are unavailable from the configured repositories; install Python 3.12 before continuing"
 
   if has ffmpeg; then
     local maj
@@ -155,16 +160,20 @@ install_python(){
     return 0
   fi
 
+  local python_bin
+  python_bin="$(command -v python3.12 || true)"
+  if [ -z "$python_bin" ]; then
+    bad "Python 3.12 is required. Install python3.12 and python3.12-venv, then rerun setup."
+    return 1
+  fi
+
   rm -rf .venv
-  info "Creating virtualenv"
-  if ! python3 -m venv .venv >>"$PYLOG" 2>&1; then
-    warn "venv creation failed, installing venv package and retrying"
-    local pyver
-    pyver="$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null || true)"
-    $SUDO apt-get install -yq python3-venv >>"$APTLOG" 2>&1 || true
-    [ -n "$pyver" ] && { $SUDO apt-get install -yq "python${pyver}-venv" >>"$APTLOG" 2>&1 || true; }
+  info "Creating Python 3.12 virtualenv"
+  if ! "$python_bin" -m venv .venv >>"$PYLOG" 2>&1; then
+    warn "venv creation failed, installing Python 3.12 venv support and retrying"
+    $SUDO apt-get install -yq python3.12-venv >>"$APTLOG" 2>&1 || true
     rm -rf .venv
-    run "$PYLOG" "Creating virtualenv (retry)" python3 -m venv .venv || return 1
+    run "$PYLOG" "Creating Python 3.12 virtualenv (retry)" "$python_bin" -m venv .venv || return 1
   fi
 
   # No 'activate' needed: call the venv python directly.
