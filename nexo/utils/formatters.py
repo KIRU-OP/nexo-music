@@ -60,20 +60,8 @@ async def alpha_to_int(user_id_alphabet: str) -> int:
 
 
 def time_to_seconds(time):
-    """Convert a duration to seconds; unknown/live durations safely become 0."""
-    if time is None:
-        return 0
-    stringt = str(time).strip()
-    if not stringt or stringt.lower() in {"none", "null", "-", "live", "live track"}:
-        return 0
-    try:
-        parts = stringt.split(":")
-        total = 0
-        for part in parts:
-            total = total * 60 + int(part)
-        return total
-    except (TypeError, ValueError):
-        return 0
+    stringt = str(time)
+    return sum(int(x) * 60**i for i, x in enumerate(reversed(stringt.split(":"))))
 
 
 def seconds_to_min(seconds):
