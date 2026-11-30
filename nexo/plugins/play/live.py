@@ -50,15 +50,7 @@ async def play_live_stream(client, CallbackQuery, _):
     except Exception:
         return await mystic.edit_text(_["play_3"])
 
-    try:
-        live_now = await YouTube.is_live(vidid)
-    except Exception:
-        live_now = False
-
-    if live_now:
-        # A live stream has no fixed duration, even if search metadata shows
-        # an elapsed timer or a misleading duration value.
-        details["duration_min"] = None
+    if not details.get("duration_min"):
         try:
             await stream(
                 _,
