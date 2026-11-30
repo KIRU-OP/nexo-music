@@ -921,7 +921,35 @@ class YouTubeAPI:
 
     async def track(self, link: str, videoid: Union[bool, str] = None):
         if videoid:
-            link = self.base + link
+            link = self.base + str(link)
+        link = str(link or "").strip()
+        if not link:
+            raise ValueError("YouTube search query is empty")
+
+        # Plain text (e.g. /play jatajut) is a search query, not a URL.
+        # Route it through the search providers; yt-dlp fallback uses ytsearch.
+        if not link.startswith(("http://", "https://")):
+            results = await search_videos_with_retry(link, limit=1)
+            if not results:
+                raise ValueError(f"No YouTube results found for: {link}")
+            result = results[0]
+            vidid = result.get("id")
+            if not vidid:
+                raise ValueError("YouTube search result has no video ID")
+            thumbnails = result.get("thumbnails") or []
+            thumbnail = (
+                thumbnails[0].get("url") if thumbnails else None
+            ) or f"https://i.ytimg.com/vi/{vidid}/hqdefault.jpg"
+            duration_min = result.get("duration") or "None"
+            track_details = {
+                "title": result.get("title") or link,
+                "link": result.get("link") or f"{self.base}{vidid}",
+                "vidid": vidid,
+                "duration_min": duration_min,
+                "thumb": thumbnail.split("?")[0],
+            }
+            return track_details, vidid
+
         if "&" in link:
             link = link.split("&")[0]
         if "?si=" in link:
@@ -929,9 +957,7 @@ class YouTubeAPI:
         elif "&si=" in link:
             link = link.split("&si=")[0]
 
-        # This method is called with an exact YouTube URL/video ID.
-        # Never send that URL through VideosSearch: some search providers treat
-        # it as a query and return an unrelated first result.
+        # Exact YouTube URLs must be resolved directly, never treated as search.
         def extract_exact_video():
             options = {
                 "quiet": True,
