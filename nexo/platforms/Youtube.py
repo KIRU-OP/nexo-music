@@ -2066,14 +2066,16 @@ class YouTubeAPI:
             output_template = os.path.join("downloads", f"{vid_id}.%(ext)s")
 
             def run_download():
-                options = {
+                base_options = {
                     "quiet": True,
                     "no_warnings": True,
                     "noprogress": True,
                     "noplaylist": True,
                     "socket_timeout": 30,
-                    "retries": 3,
-                    "fragment_retries": 3,
+                    "retries": 5,
+                    "fragment_retries": 5,
+                    "extractor_retries": 3,
+                    "file_access_retries": 3,
                     "continuedl": True,
                     "overwrites": True,
                     "outtmpl": output_template,
@@ -2083,22 +2085,48 @@ class YouTubeAPI:
                         "Referer": "https://www.youtube.com/",
                     },
                 }
+
                 if media_type == "video":
-                    options.update({
-                        "format": "best[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720]+bestaudio/best",
-                        "merge_output_format": "mp4",
-                    })
+                    # Try a muxed/combined format first, then separate streams.
+                    # The previous selector preferred MP4+M4A only and could fail
+                    # even when YouTube exposed another playable format.
+                    format_candidates = (
+                        "best[height<=720]/best",
+                        "bestvideo[height<=720]+bestaudio/best",
+                        "best",
+                    )
                 else:
-                    options.update({
-                        "format": "bestaudio/best",
-                        "postprocessors": [{
+                    format_candidates = ("bestaudio/best",)
+
+                last_error = None
+                for format_selector in format_candidates:
+                    options = dict(base_options)
+                    options["format"] = format_selector
+                    if media_type == "video":
+                        options["merge_output_format"] = "mp4"
+                    else:
+                        options["postprocessors"] = [{
                             "key": "FFmpegExtractAudio",
                             "preferredcodec": "mp3",
                             "preferredquality": "192",
-                        }],
-                    })
-                with yt_dlp.YoutubeDL(options) as ydl:
-                    ydl.download([f"https://www.youtube.com/watch?v={vid_id}"])
+                        }]
+
+                    try:
+                        with yt_dlp.YoutubeDL(options) as ydl:
+                            ydl.download([f"https://www.youtube.com/watch?v={vid_id}"])
+                        return
+                    except Exception as exc:
+                        last_error = exc
+                        logger.warning(
+                            "YouTube yt-dlp format attempt failed | media=%s | video_id=%s | format=%s | reason=%s",
+                            media_type,
+                            vid_id,
+                            format_selector,
+                            exc,
+                        )
+
+                if last_error:
+                    raise last_error
 
             try:
                 await loop.run_in_executor(None, run_download)
@@ -2276,24 +2304,53 @@ class YouTubeAPI:
                 session = None
                 try:
                     session = create_session()
-                    get_video = session.get(f"{YTPROXY}/info/{vid_id}", headers=headers, timeout=60)
-                    video_data = get_video.json()
-                    status = video_data.get('status')
+                    video_data = None
+                    last_xbit_error = None
+                    for attempt in range(1, 4):
+                        try:
+                            response = session.get(
+                                f"{YTPROXY}/info/{vid_id}",
+                                headers=headers,
+                                timeout=(8, 25),
+                            )
+                            response.raise_for_status()
+                            video_data = response.json()
+                            if not isinstance(video_data, dict):
+                                raise ValueError("xBit returned a non-object JSON response")
+                            break
+                        except (requests.exceptions.RequestException, ValueError) as exc:
+                            last_xbit_error = exc
+                            logger.warning(
+                                "xBit video lookup retry | video_id=%s | attempt=%s/3 | reason=%s",
+                                vid_id,
+                                attempt,
+                                exc,
+                            )
+                            if attempt < 3:
+                                await asyncio.sleep(0.7 * attempt)
 
-                    if status == 'success':
-                        xbit_video_url = video_data.get('video_url')
-                    elif status == 'error':
+                    if video_data is None:
                         log_primary_api_issue(
                             "video",
                             vid_id,
-                            video_data.get('message', 'Unknown error from API.'),
+                            f"xBit lookup failed after 3 attempts: {last_xbit_error}",
                         )
                     else:
-                        log_primary_api_issue(
-                            "video",
-                            vid_id,
-                            "unexpected response while fetching video",
-                        )
+                        status = video_data.get("status")
+                        if status == "success":
+                            xbit_video_url = video_data.get("video_url")
+                        elif status == "error":
+                            log_primary_api_issue(
+                                "video",
+                                vid_id,
+                                video_data.get("message", "Unknown error from API."),
+                            )
+                        else:
+                            log_primary_api_issue(
+                                "video",
+                                vid_id,
+                                "unexpected response while fetching video",
+                            )
                 except requests.exceptions.RequestException as e:
                     log_primary_api_issue("video", vid_id, f"network error: {str(e)}")
                 except json.JSONDecodeError as e:
