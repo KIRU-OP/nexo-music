@@ -203,25 +203,117 @@ def _ytdlp_entry_to_result(entry: dict):
 
 
 def _ytdlp_lookup_sync(query: str, limit: int) -> list:
+    """Search YouTube and normalize results; never download media in lookup."""
+    query = str(query or "").strip()
+    if not query:
+        return []
+
     is_url = query.startswith(("http://", "https://"))
-    opts = {
+    target = query if is_url else f"ytsearch{max(1, int(limit))}:{query}"
+    base_opts = {
         "quiet": True,
         "no_warnings": True,
         "skip_download": True,
         "noplaylist": True,
-        "socket_timeout": 15,
-        "extract_flat": False if is_url else "in_playlist",
+        "socket_timeout": 20,
+        "retries": 3,
+        "extractor_retries": 3,
+        "file_access_retries": 2,
+        "ignoreerrors": True,
+        "playlistend": max(1, int(limit)),
+        "extract_flat": "in_playlist" if not is_url else False,
+        "http_headers": {
+            "User-Agent": (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) "
+                "Chrome/131.0.0.0 Safari/537.36"
+            ),
+            "Accept-Language": "en-US,en;q=0.9",
+        },
     }
-    target = query if is_url else f"ytsearch{limit}:{query}"
-    with yt_dlp.YoutubeDL(opts) as ydl:
-        info = ydl.extract_info(target, download=False)
-    entries = info.get("entries") if info and "entries" in info else [info]
+
+    # YouTube can temporarily reject one player client. Try independent client
+    # configurations instead of treating one extractor response as final.
+    client_sets = (["android", "web"], ["web"], ["android"])
+    last_error = None
+    for clients in client_sets:
+        opts = dict(base_opts)
+        opts["extractor_args"] = {"youtube": {"player_client": clients}}
+        try:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(target, download=False)
+            entries = info.get("entries") if info and "entries" in info else [info]
+            results = []
+            for entry in entries or []:
+                if not isinstance(entry, dict):
+                    continue
+                item = _ytdlp_entry_to_result(entry)
+                if item:
+                    results.append(item)
+            if results:
+                return results[:limit]
+        except Exception as exc:
+            last_error = exc
+            logger.warning(
+                "yt-dlp metadata lookup failed | query=%r | player_client=%s | reason=%s",
+                query[:120], ",".join(clients), exc,
+            )
+
+    if last_error:
+        raise last_error
+    return []
+
+
+def _ytmusic_lookup_sync(query: str, limit: int) -> list:
+    """Independent YouTube Music metadata fallback for search outages."""
+    from ytmusicapi import YTMusic
+
+    api = YTMusic()
     results = []
-    for entry in entries or []:
-        item = _ytdlp_entry_to_result(entry or {})
-        if item:
-            results.append(item)
-    return results[:limit]
+    seen = set()
+    for filter_name in ("songs", "videos"):
+        try:
+            matches = api.search(query, filter=filter_name, limit=max(1, int(limit))) or []
+        except Exception as exc:
+            logger.warning(
+                "YouTube Music metadata lookup failed | filter=%s | query=%r | reason=%s",
+                filter_name, str(query)[:120], exc,
+            )
+            continue
+        for entry in matches:
+            video_id = entry.get("videoId")
+            title = entry.get("title")
+            if not video_id or not title or video_id in seen:
+                continue
+            artists = entry.get("artists") or []
+            channel = ", ".join(
+                artist.get("name", "") for artist in artists if artist.get("name")
+            ) or entry.get("author", "")
+            thumbnails = entry.get("thumbnails") or []
+            thumb = thumbnails[-1].get("url") if thumbnails else None
+            duration = entry.get("duration_seconds")
+            if not duration:
+                duration_text = str(entry.get("duration") or "")
+                try:
+                    duration = sum(
+                        int(part) * (60 ** index)
+                        for index, part in enumerate(reversed(duration_text.split(":")))
+                    )
+                except (TypeError, ValueError):
+                    duration = 0
+            seen.add(video_id)
+            results.append({
+                "id": video_id,
+                "title": title,
+                "duration": _format_duration(duration),
+                "link": f"https://www.youtube.com/watch?v={video_id}",
+                "thumbnails": [{"url": thumb or f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg"}],
+                "channel": {"name": channel or "YouTube"},
+                "viewCount": {"short": ""},
+            })
+            if len(results) >= limit:
+                return results
+    return results
 
 
 # Set when youtubesearchpython is incompatible with installed httpx (>=0.28).
@@ -351,22 +443,39 @@ async def search_videos_with_retry(query: str, limit: int = 1) -> list:
         if attempt < attempts:
             await asyncio.sleep(VIDEO_SEARCH_RETRY_DELAY * attempt)
 
-    # Last resort: yt-dlp
-    for attempt in range(1, 3):
+    # Metadata fallback 1: yt-dlp with independent YouTube player clients.
+    loop = asyncio.get_running_loop()
+    for attempt in range(1, 4):
         try:
-            loop = asyncio.get_running_loop()
-            results = await loop.run_in_executor(
-                None, _ytdlp_lookup_sync, query, limit
-            )
+            results = await loop.run_in_executor(None, _ytdlp_lookup_sync, query, limit)
             if results:
-                logger.info(f"yt-dlp fallback succeeded for {query!r}")
+                logger.info("yt-dlp metadata fallback succeeded | query=%r", query[:120])
                 return results
-        except Exception as e:
-            last_exc = e
-            logger.warning(f"yt-dlp lookup attempt {attempt}/2 failed for {query!r}: {e}")
-            await asyncio.sleep(VIDEO_SEARCH_RETRY_DELAY)
+            last_exc = ValueError("yt-dlp returned no usable video metadata")
+        except Exception as exc:
+            last_exc = exc
+            logger.warning(
+                "yt-dlp metadata lookup attempt %s/3 failed | query=%r | reason=%s",
+                attempt, query[:120], exc,
+            )
+        if attempt < 3:
+            await asyncio.sleep(VIDEO_SEARCH_RETRY_DELAY * attempt)
 
-    raise ValueError(f"Failed to fetch track details: {last_exc}")
+    # Metadata fallback 2: YouTube Music search is independent of VideosSearch.
+    try:
+        results = await loop.run_in_executor(None, _ytmusic_lookup_sync, query, limit)
+        if results:
+            logger.info("YouTube Music metadata fallback succeeded | query=%r", query[:120])
+            return results
+        last_exc = ValueError("YouTube Music returned no usable video metadata")
+    except Exception as exc:
+        last_exc = exc
+        logger.warning(
+            "YouTube Music metadata fallback failed | query=%r | reason=%s",
+            query[:120], exc,
+        )
+
+    raise ValueError(f"Failed to fetch track details after all metadata providers: {last_exc}")
 
 
 # Keep the VC start path lightweight: a single short HTTP range probe is
