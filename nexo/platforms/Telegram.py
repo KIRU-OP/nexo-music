@@ -79,14 +79,61 @@ class TeleAPI:
             return os.path.join(base, file_name)
         return os.path.join(base, f"{int(time.time())}.dat")
 
+    async def _safe_status(self, mystic, text, reply_markup=None):
+        """Update the progress message without allowing an invalid message to crash playback."""
+        try:
+            if mystic:
+                await mystic.edit_text(text, reply_markup=reply_markup)
+                return True
+        except Exception:
+            # The status message may have been deleted, expired, or become uneditable.
+            return False
+        return False
+
     async def download(self, _, message, mystic, fname: str) -> bool:
+        import errno
+        import shutil
+
         lower = [0, 8, 17, 38, 64, 77, 96]
         higher = [5, 10, 20, 40, 66, 80, 99]
         checker = [5, 10, 20, 40, 66, 80, 99]
         speed_counter = {}
+        task = None
 
-        if os.path.exists(fname):
+        # Make sure the download directory exists before checking its free space.
+        try:
+            os.makedirs(os.path.dirname(os.path.abspath(fname)), exist_ok=True)
+        except OSError:
+            await self._safe_status(mystic, "❌ Unable to prepare download storage.")
+            return False
+
+        if os.path.isfile(fname) and os.path.getsize(fname) > 0:
             return True
+
+        media = getattr(message, "reply_to_message", None)
+        media_obj = None
+        if media:
+            media_obj = (
+                getattr(media, "audio", None)
+                or getattr(media, "voice", None)
+                or getattr(media, "video", None)
+                or getattr(media, "document", None)
+            )
+        expected_size = int(getattr(media_obj, "file_size", 0) or 0)
+        required_space = expected_size + (64 * 1024 * 1024) if expected_size else (128 * 1024 * 1024)
+
+        try:
+            free_space = shutil.disk_usage(os.path.dirname(os.path.abspath(fname))).free
+        except OSError:
+            await self._safe_status(mystic, "❌ Unable to check server storage.")
+            return False
+
+        if free_space < required_space:
+            await self._safe_status(
+                mystic,
+                "❌ Server storage is full. Please try again after storage cleanup."
+            )
+            return False
 
         async def down_load():
             async def progress(current, total):
@@ -116,37 +163,69 @@ class TeleAPI:
                 for counter in range(7):
                     low, high, check = int(lower[counter]), int(higher[counter]), int(checker[counter])
                     if low < percentage_i <= high and high == check:
-                        try:
-                            await mystic.edit_text(
-                                text=_["tg_1"].format(
-                                    app.mention, total_size, completed_size, str(percentage)[:5], speed_h, eta
-                                ),
-                                reply_markup=upl,
-                            )
-                            checker[counter] = 100
-                        except Exception:
-                            pass
+                        updated = await self._safe_status(
+                            mystic,
+                            _["tg_1"].format(
+                                app.mention, total_size, completed_size,
+                                str(percentage)[:5], speed_h, eta
+                            ),
+                            reply_markup=upl,
+                        )
+                        checker[counter] = 100
+                        if not updated:
+                            return
 
             speed_counter[message.id] = time.time()
-            try:
-                await app.download_media(
-                    message.reply_to_message,
-                    file_name=fname,
-                    progress=progress,
-                )
-                try:
-                    elapsed = get_readable_time(int(time.time() - speed_counter[message.id]))
-                except Exception:
-                    elapsed = "0 sᴇᴄᴏɴᴅs"
-                await mystic.edit_text(_["tg_2"].format(elapsed))
-            except Exception:
-                await mystic.edit_text(_["tg_3"])
+            result = await app.download_media(
+                media,
+                file_name=fname,
+                progress=progress,
+            )
+            if not result or not os.path.isfile(result) or os.path.getsize(result) <= 0:
+                raise OSError("Telegram returned an empty download")
 
-        task = asyncio.create_task(down_load())
-        config.lyrical[mystic.id] = task
-        await task
-        verify = config.lyrical.get(mystic.id)
-        if not verify:
+            try:
+                elapsed = get_readable_time(int(time.time() - speed_counter[message.id]))
+            except Exception:
+                elapsed = "0 sᴇᴄᴏɴᴅs"
+            await self._safe_status(mystic, _["tg_2"].format(elapsed))
+            return True
+
+        try:
+            task = asyncio.create_task(down_load())
+            config.lyrical[mystic.id] = task
+            return bool(await task)
+
+        except OSError as exc:
+            if exc.errno == errno.ENOSPC or "No space left on device" in str(exc):
+                error_text = "❌ Server storage is full. Telegram download stopped."
+            else:
+                error_text = "❌ Telegram file download failed."
+            await self._safe_status(mystic, error_text)
+            try:
+                if os.path.isfile(fname):
+                    os.remove(fname)
+            except OSError:
+                pass
             return False
-        config.lyrical.pop(mystic.id, None)
-        return True
+
+        except asyncio.CancelledError:
+            try:
+                if os.path.isfile(fname):
+                    os.remove(fname)
+            except OSError:
+                pass
+            raise
+
+        except Exception:
+            await self._safe_status(mystic, "❌ Telegram file download failed.")
+            try:
+                if os.path.isfile(fname):
+                    os.remove(fname)
+            except OSError:
+                pass
+            return False
+
+        finally:
+            if mystic:
+                config.lyrical.pop(mystic.id, None)
