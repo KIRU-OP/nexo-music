@@ -540,11 +540,26 @@ async def play_command(
                 source=source,
             )
             try:
-                return await mystic.edit_text(err)
+                return await mystic.edit_text(str(err))
+            except FloodWait as flood:
+                # Telegram rate-limited the status edit. Wait once, then retry.
+                await asyncio.sleep(flood.value)
+                try:
+                    return await mystic.edit_text(str(err))
+                except (MessageIdInvalid, FloodWait):
+                    # Do not let a second Telegram API failure hide the original
+                    # queue/playback error or create another traceback.
+                    return None
             except MessageIdInvalid:
                 # The status message may have been deleted or become uneditable.
-                # Send the error as a fresh message instead of crashing the handler.
-                return await app.send_message(message.chat.id, str(err))
+                try:
+                    return await app.send_message(message.chat.id, str(err))
+                except FloodWait as flood:
+                    await asyncio.sleep(flood.value)
+                    try:
+                        return await app.send_message(message.chat.id, str(err))
+                    except FloodWait:
+                        return None
 
         await mystic.delete()
         source = None
