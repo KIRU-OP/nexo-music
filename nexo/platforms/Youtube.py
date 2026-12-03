@@ -234,11 +234,12 @@ def _ytdlp_lookup_sync(query: str, limit: int) -> list:
 
     # YouTube can temporarily reject one player client. Try independent client
     # configurations instead of treating one extractor response as final.
-    client_sets = (["android", "web"], ["web"], ["android"])
+    client_sets = (None, ["android", "web"], ["web"], ["android"])
     last_error = None
     for clients in client_sets:
         opts = dict(base_opts)
-        opts["extractor_args"] = {"youtube": {"player_client": clients}}
+        if clients:
+            opts["extractor_args"] = {"youtube": {"player_client": clients}}
         try:
             with yt_dlp.YoutubeDL(opts) as ydl:
                 info = ydl.extract_info(target, download=False)
@@ -256,7 +257,7 @@ def _ytdlp_lookup_sync(query: str, limit: int) -> list:
             last_error = exc
             logger.warning(
                 "yt-dlp metadata lookup failed | query=%r | player_client=%s | reason=%s",
-                query[:120], ",".join(clients), exc,
+                query[:120], ",".join(clients) if clients else "default", exc,
             )
 
     if last_error:
