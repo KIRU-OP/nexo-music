@@ -1765,7 +1765,18 @@ class YouTubeAPI:
                     if not entry.is_file():
                         continue
                     name = entry.name.lower()
-                    if name.endswith(".downloading") or not name.endswith(DOWNLOAD_CACHE_EXTENSIONS):
+                    if name.endswith(".downloading"):
+                        try:
+                            if time.time() - entry.stat().st_mtime > 6 * 60 * 60:
+                                os.remove(entry.path)
+                                logger.info(
+                                    "Removed stale partial YouTube cache file | file=%s",
+                                    entry.name,
+                                )
+                        except OSError:
+                            pass
+                        continue
+                    if not name.endswith(DOWNLOAD_CACHE_EXTENSIONS):
                         continue
                     stat = entry.stat()
                 except OSError:
@@ -1848,7 +1859,7 @@ class YouTubeAPI:
                     "nopart": True,
                     "retries": max_retries,
                     "http_headers": merged_headers,
-                    "concurrent_fragment_downloads": 8,
+                    "concurrent_fragment_downloads": 2,
                 }
                 with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                     ydl.download([url])
@@ -2101,7 +2112,7 @@ class YouTubeAPI:
 
                 response = None
                 for attempt in range(WORKER_FALLBACK_API_ATTEMPTS):
-                    response = session.get(api_url, params=payload, timeout=(4, 10))
+                    response = session.get(api_url, params=payload, timeout=(4, 18))
                     if response.status_code not in {429, 500, 502, 503, 504}:
                         break
                     if attempt + 1 >= WORKER_FALLBACK_API_ATTEMPTS:
