@@ -1,4 +1,5 @@
 import asyncio
+import html
 import os
 
 from PIL import Image, ImageDraw, ImageFont
@@ -25,16 +26,15 @@ BTN_VIEW = "ᴠɪᴇᴡ ᴘʀᴏғɪʟᴇ"
 BTN_ADD = "ᴀᴅᴅ ᴍᴇ ᴛᴏ ʏᴏᴜʀ ɢʀᴏᴜᴘ"
 
 # ───────────────────────── CAPTION ─────────────────────────
-CAPTION_TXT = """
-**ᴡᴇʟᴄᴏᴍᴇ ᴛᴏ {chat_title}**
+CAPTION_TXT = """\
+🦚 ᴡᴇʟᴄᴏᴍᴇ ᴛᴏ {chat_title}
 
-**Nᴀᴍᴇ :** {mention}
-**Iᴅ :** `{uid}`
-**Usᴇʀɴᴀᴍᴇ :** {uname}
-**Mᴇᴍʙᴇʀs :** {count}
+👤 Nᴀᴍᴇ : {mention}
+🆔 Iᴅ : {uid}
+🔗 Usᴇʀɴᴀᴍᴇ : {uname}
+👥 Mᴇᴍʙᴇʀs : {count}
 
-ᴡᴇ ᴀʀᴇ ɢʟᴀᴅ ᴛᴏ ʜᴀᴠᴇ ʏᴏᴜ ᴡɪᴛʜ ᴜs.
-"""
+✨ ᴡᴇ ᴀʀᴇ ɢʟᴀᴅ ᴛᴏ ʜᴀᴠᴇ ʏᴏᴜ ᴡɪᴛʜ ᴜs."""
 
 # ───────────────────────── IMAGE LAYOUT (1672 x 941) ─────────────────────────
 # Avatar sits inside the gold ring of the template.
@@ -116,6 +116,39 @@ def build_pic(avatar_path: str, first_name: str, uid: int, username: str) -> str
     path = f"{DOWNLOAD_DIR}/welcome_{uid}.png"
     card.convert("RGB").save(path, optimize=True)
     return path
+
+
+def _button(text: str, *, style: str | None = None, **kwargs) -> InlineKeyboardButton:
+    """Inline button with an optional color: "primary" (blue), "success" (green), "danger" (red).
+
+    Colored buttons (Bot API 9.4+) need a Pyrogram fork that accepts `style`.
+    On a build without it, this quietly falls back to a normal button.
+    """
+    if style:
+        try:
+            return InlineKeyboardButton(text, style=style, **kwargs)
+        except TypeError:
+            pass
+    return InlineKeyboardButton(text, **kwargs)
+
+
+def build_caption(chat_title: str, user, username: str, count: int) -> str:
+    """Fill CAPTION_TXT (HTML-safe)."""
+    mention = f'<a href="tg://user?id={user.id}">{html.escape(user.first_name or "Member")}</a>'
+    return CAPTION_TXT.format(
+        chat_title=html.escape(chat_title or ""),
+        mention=mention,
+        uid=user.id,
+        uname=html.escape(username),
+        count=count,
+    )
+
+
+def build_keyboard(user_id: int, bot_username: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([
+        [_button(BTN_VIEW, style="primary", url=f"tg://openmessage?user_id={user_id}")],
+        [_button(BTN_ADD, style="danger", url=f"https://t.me/{bot_username}?startgroup=true")],
+    ])
 
 
 async def _is_admin(client, m: Message) -> bool:
@@ -204,19 +237,16 @@ async def welcome(client, update: ChatMemberUpdated):
         # Pillow is blocking, so keep it off the event loop.
         img = await asyncio.to_thread(build_pic, avatar, user.first_name or "Member", user.id, username)
 
-        caption = CAPTION_TXT.format(
-            chat_title=update.chat.title,
-            mention=user.mention,
-            uid=user.id,
-            uname=username,
-            count=await client.get_chat_members_count(cid),
-        )
-        keyboard = InlineKeyboardMarkup([
-            [InlineKeyboardButton(BTN_VIEW, url=f"tg://openmessage?user_id={user.id}")],
-            [InlineKeyboardButton(BTN_ADD, url=f"https://t.me/{await _bot_username(client)}?startgroup=true")],
-        ])
+        count = await client.get_chat_members_count(cid)
+        bot_username = await _bot_username(client)
 
-        sent = await client.send_photo(cid, img, caption=caption, reply_markup=keyboard)
+        sent = await client.send_photo(
+            cid,
+            img,
+            caption=build_caption(update.chat.title, user, username, count),
+            parse_mode=enums.ParseMode.HTML,
+            reply_markup=build_keyboard(user.id, bot_username),
+        )
 
         # Keep only the latest WELCOME_LIMIT cards in this chat.
         history = last_messages.setdefault(cid, [])
