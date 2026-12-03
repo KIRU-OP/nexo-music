@@ -50,10 +50,8 @@ async def _join_youtube_with_fallback(
             image=thumbnail,
         )
         return file_path, direct
-    except Exception as exc:
-        # A Telegram rate limit is not a bad media URL. Do not start a full
-        # download just to repeat the same rate-limited VC operation.
-        if type(exc).__name__ == "FloodWait" or direct:
+    except Exception:
+        if direct:
             raise
 
     fallback_path, fallback_direct = await YouTube.download(
