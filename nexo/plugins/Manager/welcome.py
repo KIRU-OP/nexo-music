@@ -1,191 +1,245 @@
+import asyncio
 import os
+
 from PIL import Image, ImageDraw, ImageFont
 from pyrogram import enums, filters
-from pyrogram.types import Message, ChatMemberUpdated, InlineKeyboardMarkup, InlineKeyboardButton
 from pyrogram.errors import TopicClosed
+from pyrogram.types import (
+    ChatMemberUpdated,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    Message,
+)
+
 from nexo import app
-from nexo.mongo.welcomedb import is_on, set_state, bump, cool
+from nexo.mongo.welcomedb import bump, cool, is_on, set_state
 
 # ───────────────────────── PATHS ─────────────────────────
-BG_PATH = "nexo/assets/vivaan/welcome.png"      # 1672x941 template
+BG_PATH = "nexo/assets/vivaan/welcome.png"   # 1672 x 941 premium template
 FALLBACK_PIC = "nexo/assets/upic.png"
 FONT_PATH = "nexo/assets/vivaan/Arimo.ttf"
+DOWNLOAD_DIR = "downloads"
 
 # ───────────────────────── BUTTONS ─────────────────────────
-BTN_VIEW = "🦚 ᴠɪᴇᴡ ɴᴇᴡ ᴍᴇᴍʙᴇʀ 🦚"
-BTN_ADD = "🪈 ᴋɪᴅɴᴀᴘ ᴍᴇ 🪈"
+BTN_VIEW = "ᴠɪᴇᴡ ᴘʀᴏғɪʟᴇ"
+BTN_ADD = "ᴀᴅᴅ ᴍᴇ ᴛᴏ ʏᴏᴜʀ ɢʀᴏᴜᴘ"
 
 # ───────────────────────── CAPTION ─────────────────────────
 CAPTION_TXT = """
-**🦚❅─✦ ʀᴀᴅʜᴇ ʀᴀᴅʜᴇ ✦─❅🦚
-ᴡᴇʟᴄᴏᴍᴇ ᴛᴏ {chat_title} 🪈
-▰▰▰▰▰▰▰▰▰▰▰▰▰
-🌸 Nᴀᴍᴇ ➪ {mention}
-🦋 Iᴅ ➪ {uid}
-💙 Usᴇʀ ➪ {uname}
-👥 Mᴇᴍʙᴇʀs ➪ {count}
-▰▰▰▰▰▰▰▰▰▰▰▰▰
-❅─────✧❅✦❅✧─────❅
-🌙 ᴋʀɪsʜɴᴀ ʙʟᴇssɪɴɢs ᴀʟᴡᴀʏs 
-💫 sᴘʀᴇᴀᴅ ʟᴏᴠᴇ ᴇᴠᴇʀʏᴡʜᴇʀᴇ 
-🦚 ✧ ᴊᴀɪ sʜʀᴇᴇ ᴋʀɪsʜɴᴀ ✧ 🦚**
+**ᴡᴇʟᴄᴏᴍᴇ ᴛᴏ {chat_title}**
+
+**Nᴀᴍᴇ :** {mention}
+**Iᴅ :** `{uid}`
+**Usᴇʀɴᴀᴍᴇ :** {uname}
+**Mᴇᴍʙᴇʀs :** {count}
+
+ᴡᴇ ᴀʀᴇ ɢʟᴀᴅ ᴛᴏ ʜᴀᴠᴇ ʏᴏᴜ ᴡɪᴛʜ ᴜs.
 """
 
-# ───────────────────────── IMAGE LAYOUT (1672x941) ─────────────────────────
-AVATAR_SIZE = 520           # circle photo area inside the glowing frame
-AVATAR_POS = (1043, 215)    # top-left of avatar
+# ───────────────────────── IMAGE LAYOUT (1672 x 941) ─────────────────────────
+# Avatar sits inside the gold ring of the template.
+AVATAR_SIZE = 412
+AVATAR_POS = (1141, 232)
 
-NAME_POS = (290, 437)       # left edge, vertical centre of text
-ID_POS = (232, 590)
-UNAME_POS = (372, 741)
-MAX_TEXT_W = 590            # field ends around x=900
-TEXT_COLOR = (255, 255, 255)
+# Each field: (text start x, baseline y, max text width).
+# The baseline sits just above the thin gold line printed in the template.
+TEXT_RIGHT_EDGE = 892
+FIELDS = {
+    "name": (372, 472),
+    "id": (312, 614),
+    "username": (422, 756),
+}
+TEXT_COLOR = (243, 230, 196)    # warm ivory, matches the gold theme
+FONT_START, FONT_MIN = 40, 22
 
 # ───────────────────────── ANTI-SPAM SETTINGS ─────────────────────────
-JOIN_THRESHOLD = 20
-TIME_WINDOW = 10
-COOL_MINUTES = 5
-WELCOME_LIMIT = 5
+JOIN_THRESHOLD = 20     # joins inside TIME_WINDOW that count as a raid
+TIME_WINDOW = 10        # seconds
+COOL_MINUTES = 5        # base pause after a raid
+WELCOME_LIMIT = 5       # welcome cards kept per chat
 
 last_messages: dict[int, list] = {}
 
 
+# ───────────────────────── HELPERS ─────────────────────────
 def _cooldown_minutes(burst: int, threshold: int = JOIN_THRESHOLD, base: int = COOL_MINUTES) -> int:
+    """Pause length grows with raid size, capped at 60 minutes."""
     if burst < threshold:
         return 0
-    extra = max(0, burst - threshold)
-    return min(60, base + extra * 2)
+    return min(60, base + (burst - threshold) * 2)
 
 
-def _circle(im, size=(AVATAR_SIZE, AVATAR_SIZE)):
-    im = im.resize(size, Image.LANCZOS).convert("RGBA")
-    mask = Image.new("L", size, 0)
-    ImageDraw.Draw(mask).ellipse((0, 0, size[0] - 1, size[1] - 1), fill=255)
-    im.putalpha(mask)
-    return im
+def _circle(img: Image.Image, size: int = AVATAR_SIZE) -> Image.Image:
+    """Centre-crop to a square, resize and clip to a circle (no distortion)."""
+    img = img.convert("RGBA")
+    side = min(img.size)
+    left, top = (img.width - side) // 2, (img.height - side) // 2
+    img = img.crop((left, top, left + side, top + side)).resize((size, size), Image.LANCZOS)
+
+    # Supersampled mask gives a smooth, anti-aliased edge.
+    scale = 4
+    mask = Image.new("L", (size * scale, size * scale), 0)
+    ImageDraw.Draw(mask).ellipse((0, 0, size * scale - 1, size * scale - 1), fill=255)
+    img.putalpha(mask.resize((size, size), Image.LANCZOS))
+    return img
 
 
-def _fit_font(draw, text, max_w, start=44, min_size=22):
-    size = start
-    while size > min_size:
-        f = ImageFont.truetype(FONT_PATH, size)
-        if draw.textlength(text, font=f) <= max_w:
-            return f
-        size -= 2
-    return ImageFont.truetype(FONT_PATH, min_size)
+def _fit_text(draw: ImageDraw.ImageDraw, text: str, max_w: int) -> tuple[ImageFont.FreeTypeFont, str]:
+    """Shrink the font to fit; if still too wide at the minimum size, truncate with an ellipsis."""
+    for size in range(FONT_START, FONT_MIN - 1, -2):
+        font = ImageFont.truetype(FONT_PATH, size)
+        if draw.textlength(text, font=font) <= max_w:
+            return font, text
+
+    font = ImageFont.truetype(FONT_PATH, FONT_MIN)
+    while len(text) > 1 and draw.textlength(text + "…", font=font) > max_w:
+        text = text[:-1]
+    return font, text + "…"
 
 
-def build_pic(av, fn, uid, un):
-    bg = Image.open(BG_PATH).convert("RGBA")
-    avatar = _circle(Image.open(av))
-    bg.paste(avatar, AVATAR_POS, avatar)
+def build_pic(avatar_path: str, first_name: str, uid: int, username: str) -> str:
+    """Compose the welcome card and return the saved file path (blocking; run in a thread)."""
+    card = Image.open(BG_PATH).convert("RGBA")
 
-    draw = ImageDraw.Draw(bg)
-    for text, pos in ((fn, NAME_POS), (str(uid), ID_POS), (un, UNAME_POS)):
-        font = _fit_font(draw, text, MAX_TEXT_W)
-        draw.text(pos, text, fill=TEXT_COLOR, font=font, anchor="lm")
+    with Image.open(avatar_path) as src:
+        avatar = _circle(src)
+    card.paste(avatar, AVATAR_POS, avatar)
 
-    os.makedirs("downloads", exist_ok=True)
-    path = f"downloads/welcome_{uid}.png"
-    bg.save(path)
+    draw = ImageDraw.Draw(card)
+    values = {"name": first_name, "id": str(uid), "username": username}
+    for key, text in values.items():
+        x, y = FIELDS[key]
+        font, text = _fit_text(draw, text, TEXT_RIGHT_EDGE - x)
+        draw.text((x, y), text, fill=TEXT_COLOR, font=font, anchor="ls")
+
+    os.makedirs(DOWNLOAD_DIR, exist_ok=True)
+    path = f"{DOWNLOAD_DIR}/welcome_{uid}.png"
+    card.convert("RGB").save(path, optimize=True)
     return path
 
 
+async def _is_admin(client, m: Message) -> bool:
+    """True for owners/admins, including anonymous admins posting as the group."""
+    if m.sender_chat and m.sender_chat.id == m.chat.id:
+        return True
+    if not m.from_user:
+        return False
+    member = await client.get_chat_member(m.chat.id, m.from_user.id)
+    return member.status in (enums.ChatMemberStatus.ADMINISTRATOR, enums.ChatMemberStatus.OWNER)
+
+
+async def _bot_username(client) -> str:
+    me = client.me or await client.get_me()
+    return me.username
+
+
+# ───────────────────────── /welcome COMMAND ─────────────────────────
 @app.on_message(filters.command("welcome") & filters.group)
 async def toggle(client, m: Message):
-    usage = "**Usage:**\n⦿/welcome [on|off]\n➤ Vivaan Special Welcome....."
-    if len(m.command) != 2:
+    usage = "**Usage:**\n⦿ /welcome [on|off]\n➤ Vivaan Special Welcome....."
+    if len(m.command) != 2 or m.command[1].lower() not in ("on", "off"):
         return await m.reply_text(usage)
-    u = await client.get_chat_member(m.chat.id, m.from_user.id)
-    if u.status not in (enums.ChatMemberStatus.ADMINISTRATOR, enums.ChatMemberStatus.OWNER):
+
+    if not await _is_admin(client, m):
         return await m.reply_text("**sᴏʀʀʏ ᴏɴʟʏ ᴀᴅᴍɪɴs ᴄᴀɴ ᴄʜᴀɴɢᴇ ᴡᴇʟᴄᴏᴍᴇ ɴᴏᴛɪғɪᴄᴀᴛɪᴏɴ sᴛᴀᴛᴜs!**")
+
     flag = m.command[1].lower()
-    if flag not in ("on", "off"):
-        return await m.reply_text(usage)
-    cur = await is_on(m.chat.id)
-    if flag == "off" and not cur:
-        return await m.reply_text("**ᴡᴇʟᴄᴏᴍᴇ ɴᴏᴛɪғɪᴄᴀᴛɪᴏɴ ᴀʟʀᴇᴀᴅʏ ᴅɪsᴀʙʟᴇᴅ!**")
-    if flag == "on" and cur:
+    enabled = await is_on(m.chat.id)
+    if flag == "on" and enabled:
         return await m.reply_text("**ᴡᴇʟᴄᴏᴍᴇ ɴᴏᴛɪғɪᴄᴀᴛɪᴏɴ ᴀʟʀᴇᴀᴅʏ ᴇɴᴀʙʟᴇᴅ!**")
+    if flag == "off" and not enabled:
+        return await m.reply_text("**ᴡᴇʟᴄᴏᴍᴇ ɴᴏᴛɪғɪᴄᴀᴛɪᴏɴ ᴀʟʀᴇᴀᴅʏ ᴅɪsᴀʙʟᴇᴅ!**")
+
     await set_state(m.chat.id, flag)
-    await m.reply_text(f"**{'ᴇɴᴀʙʟᴇᴅ' if flag == 'on' else 'ᴅɪsᴀʙʟᴇᴅ'} ᴡᴇʟᴄᴏᴍᴇ ɪɴ {m.chat.title}**")
+    state = "ᴇɴᴀʙʟᴇᴅ" if flag == "on" else "ᴅɪsᴀʙʟᴇᴅ"
+    await m.reply_text(f"**{state} ᴡᴇʟᴄᴏᴍᴇ ɪɴ {m.chat.title}**")
 
 
+# ───────────────────────── NEW MEMBER HANDLER ─────────────────────────
 @app.on_chat_member_updated(filters.group, group=-3)
 async def welcome(client, update: ChatMemberUpdated):
-    old = update.old_chat_member
-    new = update.new_chat_member
+    old, new = update.old_chat_member, update.new_chat_member
     cid = update.chat.id
+
+    # Only genuine joins: LEFT/BANNED/new -> MEMBER.
     if not (new and new.status == enums.ChatMemberStatus.MEMBER):
         return
-    valid_old_statuses = (enums.ChatMemberStatus.LEFT, enums.ChatMemberStatus.BANNED)
-    if old and (old.status not in valid_old_statuses):
+    if old and old.status not in (enums.ChatMemberStatus.LEFT, enums.ChatMemberStatus.BANNED):
         return
 
-    # Welcome sirf tabhi chalega jab admin ne explicitly /welcome on kiya ho.
-    # Koi auto-enable nahi hoga (na naye group mein, na cooldown khatam hone par).
+    # Runs only when an admin has explicitly enabled /welcome (never auto-enabled).
     if not await is_on(cid):
         return
 
+    # Raid protection.
     burst = await bump(cid, TIME_WINDOW)
     if burst >= JOIN_THRESHOLD:
-        minutes = _cooldown_minutes(burst, JOIN_THRESHOLD, COOL_MINUTES)
+        minutes = _cooldown_minutes(burst)
         await cool(cid, minutes)
         try:
-            return await client.send_message(
+            await client.send_message(
                 cid,
-                f"**ᴍᴀssɪᴠᴇ ᴊᴏɪɴ ᴅᴇᴛᴇᴄᴛᴇᴅ (x{burst}). ᴡᴇʟᴄᴏᴍᴇ ᴍᴇssᴀɢᴇs ᴅɪsᴀʙʟᴇᴅ ғᴏʀ {minutes} ᴍɪɴᴜᴛᴇs.**"
+                f"**ᴍᴀssɪᴠᴇ ᴊᴏɪɴ ᴅᴇᴛᴇᴄᴛᴇᴅ (x{burst}). "
+                f"ᴡᴇʟᴄᴏᴍᴇ ᴍᴇssᴀɢᴇs ᴅɪsᴀʙʟᴇᴅ ғᴏʀ {minutes} ᴍɪɴᴜᴛᴇs.**",
             )
         except TopicClosed:
-            return
+            pass
+        return
 
     user = new.user
     avatar = img = None
     try:
-        avatar = (
-            await client.download_media(user.photo.big_file_id, file_name=f"downloads/pp_{user.id}.png")
-            if user.photo else FALLBACK_PIC
-        )
-        img = build_pic(avatar, user.first_name, user.id, user.username or "No Username")
-        members = await client.get_chat_members_count(cid)
+        # Profile photo with a safe fallback if missing or the download fails.
+        avatar = FALLBACK_PIC
+        if user.photo:
+            try:
+                avatar = await client.download_media(
+                    user.photo.big_file_id, file_name=f"{DOWNLOAD_DIR}/pp_{user.id}.png"
+                ) or FALLBACK_PIC
+            except Exception:
+                avatar = FALLBACK_PIC
+
+        username = f"@{user.username}" if user.username else "No Username"
+
+        # Pillow is blocking, so keep it off the event loop.
+        img = await asyncio.to_thread(build_pic, avatar, user.first_name or "Member", user.id, username)
+
         caption = CAPTION_TXT.format(
             chat_title=update.chat.title,
             mention=user.mention,
             uid=user.id,
-            uname=f"@{user.username}" if user.username else "No Username",
-            count=members,
+            uname=username,
+            count=await client.get_chat_members_count(cid),
         )
-        try:
-            sent = await client.send_photo(
-                cid,
-                img,
-                caption=caption,
-                reply_markup=InlineKeyboardMarkup([
-                    [InlineKeyboardButton(BTN_VIEW, url=f"tg://openmessage?user_id={user.id}")],
-                    [InlineKeyboardButton(BTN_ADD, url=f"https://t.me/{client.username}?startgroup=true")],
-                ])
-            )
-        except TopicClosed:
-            return
+        keyboard = InlineKeyboardMarkup([
+            [InlineKeyboardButton(BTN_VIEW, url=f"tg://openmessage?user_id={user.id}")],
+            [InlineKeyboardButton(BTN_ADD, url=f"https://t.me/{await _bot_username(client)}?startgroup=true")],
+        ])
 
-        last_messages.setdefault(cid, []).append(sent)
-        if len(last_messages[cid]) > WELCOME_LIMIT:
-            old_msg = last_messages[cid].pop(0)
+        sent = await client.send_photo(cid, img, caption=caption, reply_markup=keyboard)
+
+        # Keep only the latest WELCOME_LIMIT cards in this chat.
+        history = last_messages.setdefault(cid, [])
+        history.append(sent)
+        if len(history) > WELCOME_LIMIT:
             try:
-                await old_msg.delete()
+                await history.pop(0).delete()
             except Exception:
                 pass
+
     except TopicClosed:
         return
     except Exception:
+        # Image pipeline failed: fall back to a plain greeting.
         try:
-            await client.send_message(cid, f"🦚 Radhe Radhe, {user.mention}! 🦚")
+            await client.send_message(cid, f"Welcome, {user.mention}!")
         except TopicClosed:
             return
     finally:
-        for f in (avatar, img):
-            if f and os.path.exists(f) and "nexo/assets" not in f:
+        # Remove temp files, never the bundled assets.
+        for path in (avatar, img):
+            if path and os.path.exists(path) and "nexo/assets" not in path:
                 try:
-                    os.remove(f)
-                except Exception:
+                    os.remove(path)
+                except OSError:
                     pass
