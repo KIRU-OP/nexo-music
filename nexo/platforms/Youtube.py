@@ -486,7 +486,7 @@ STREAM_PREFLIGHT_TIMEOUT = max(3, int_env("YOUTUBE_STREAM_PREFLIGHT_TIMEOUT", 8)
 STREAM_PREFLIGHT_ENABLED = bool_env("YOUTUBE_STREAM_PREFLIGHT", False)
 DOWNLOAD_CACHE_MAX_BYTES = max(0, int_env("DOWNLOAD_CACHE_MAX_MB", 2048)) * 1024 * 1024
 DOWNLOAD_CACHE_MIN_FREE_BYTES = max(0, int_env("DOWNLOAD_CACHE_MIN_FREE_MB", 512)) * 1024 * 1024
-WORKER_FALLBACK_API_ATTEMPTS = min(2, max(1, int_env("WORKER_FALLBACK_API_ATTEMPTS", 2)))
+WORKER_FALLBACK_API_ATTEMPTS = min(2, max(1, int_env("WORKER_FALLBACK_API_ATTEMPTS", 1)))
 WORKER_FALLBACK_API_RETRY_DELAY_MS = min(
     5000,
     max(0, int_env("WORKER_FALLBACK_API_RETRY_DELAY_MS", 1000)),
@@ -2112,7 +2112,7 @@ class YouTubeAPI:
 
                 response = None
                 for attempt in range(WORKER_FALLBACK_API_ATTEMPTS):
-                    response = session.get(api_url, params=payload, timeout=(4, 18))
+                    response = session.get(api_url, params=payload, timeout=(4, 8))
                     if response.status_code not in {429, 500, 502, 503, 504}:
                         break
                     if attempt + 1 >= WORKER_FALLBACK_API_ATTEMPTS:
