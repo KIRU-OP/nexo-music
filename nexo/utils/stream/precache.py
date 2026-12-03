@@ -6,9 +6,7 @@ from nexo.misc import db
 
 
 MIN_CACHED_MEDIA_BYTES = 128 * 1024
-PRECACHE_LOOKAHEAD = 1
-MAX_PENDING_PRECACHES = 4
-_precache_semaphore = asyncio.Semaphore(1)
+PRECACHE_LOOKAHEAD = 2
 _precache_tasks: dict[tuple[int, str, str], asyncio.Task] = {}
 
 
@@ -55,45 +53,44 @@ async def _precache_youtube_queue_item(
     streamtype: str,
     title: str,
 ) -> bool:
-    async with _precache_semaphore:
-        path = _cache_path(videoid, streamtype)
-        if _cache_ready(path):
-            return True
+    path = _cache_path(videoid, streamtype)
+    if _cache_ready(path):
+        return True
 
-        try:
-            from nexo import YouTube
+    try:
+        from nexo import YouTube
 
-            await YouTube.download(
-                videoid,
-                _PrecacheMystic(),
-                videoid=True,
-                video=(streamtype == "video"),
-                stream=True,
-                title=title,
-            )
-            task = getattr(YouTube, "_background_cache_tasks", {}).get(path)
-            if task:
-                await task
-            ready = _cache_ready(path)
-            if ready:
-                LOGGER(__name__).info(
-                    "YouTube queue pre-cache ready | chat_id=%s | video_id=%s | media=%s",
-                    chat_id,
-                    videoid,
-                    streamtype,
-                )
-            return ready
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:
-            LOGGER(__name__).warning(
-                "YouTube queue pre-cache failed | chat_id=%s | video_id=%s | media=%s | reason=%s",
+        await YouTube.download(
+            videoid,
+            _PrecacheMystic(),
+            videoid=True,
+            video=(streamtype == "video"),
+            stream=True,
+            title=title,
+        )
+        task = getattr(YouTube, "_background_cache_tasks", {}).get(path)
+        if task:
+            await task
+        ready = _cache_ready(path)
+        if ready:
+            LOGGER(__name__).info(
+                "YouTube queue pre-cache ready | chat_id=%s | video_id=%s | media=%s",
                 chat_id,
                 videoid,
                 streamtype,
-                exc,
             )
-            return False
+        return ready
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:
+        LOGGER(__name__).warning(
+            "YouTube queue pre-cache failed | chat_id=%s | video_id=%s | media=%s | reason=%s",
+            chat_id,
+            videoid,
+            streamtype,
+            exc,
+        )
+        return False
 
 
 def schedule_youtube_precache_for_chat(
@@ -107,9 +104,6 @@ def schedule_youtube_precache_for_chat(
         return 0
 
     scheduled = 0
-    pending = sum(1 for task in _precache_tasks.values() if task and not task.done())
-    if pending >= MAX_PENDING_PRECACHES:
-        return 0
     for videoid, streamtype, title in _youtube_queue_candidates(chat_id, lookahead):
         path = _cache_path(videoid, streamtype)
         if _cache_ready(path):
