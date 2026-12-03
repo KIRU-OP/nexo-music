@@ -2,7 +2,6 @@ import asyncio
 import importlib
 import os
 import subprocess
-from concurrent.futures import ThreadPoolExecutor
 
 
 def auto_git_pull():
@@ -95,19 +94,6 @@ BOT_COMMANDS = [
 
 
 async def init():
-    # Keep blocking HTTP/yt-dlp work from spawning a large default thread pool
-    # on small VPS instances. The limit is configurable but deliberately capped.
-    try:
-        executor_workers = int(os.getenv("NEXO_DEFAULT_EXECUTOR_WORKERS", "4"))
-    except (TypeError, ValueError):
-        executor_workers = 4
-    executor_workers = max(2, min(executor_workers, 8))
-    asyncio.get_running_loop().set_default_executor(
-        ThreadPoolExecutor(
-            max_workers=executor_workers,
-            thread_name_prefix="nexo-io",
-        )
-    )
     if (
         not config.STRING1
         and not config.STRING2
