@@ -234,12 +234,11 @@ def _ytdlp_lookup_sync(query: str, limit: int) -> list:
 
     # YouTube can temporarily reject one player client. Try independent client
     # configurations instead of treating one extractor response as final.
-    client_sets = (None, ["android", "web"], ["web"], ["android"])
+    client_sets = (["android", "web"], ["web"], ["android"])
     last_error = None
     for clients in client_sets:
         opts = dict(base_opts)
-        if clients:
-            opts["extractor_args"] = {"youtube": {"player_client": clients}}
+        opts["extractor_args"] = {"youtube": {"player_client": clients}}
         try:
             with yt_dlp.YoutubeDL(opts) as ydl:
                 info = ydl.extract_info(target, download=False)
@@ -257,7 +256,7 @@ def _ytdlp_lookup_sync(query: str, limit: int) -> list:
             last_error = exc
             logger.warning(
                 "yt-dlp metadata lookup failed | query=%r | player_client=%s | reason=%s",
-                query[:120], ",".join(clients) if clients else "default", exc,
+                query[:120], ",".join(clients), exc,
             )
 
     if last_error:
@@ -487,7 +486,7 @@ STREAM_PREFLIGHT_TIMEOUT = max(3, int_env("YOUTUBE_STREAM_PREFLIGHT_TIMEOUT", 8)
 STREAM_PREFLIGHT_ENABLED = bool_env("YOUTUBE_STREAM_PREFLIGHT", False)
 DOWNLOAD_CACHE_MAX_BYTES = max(0, int_env("DOWNLOAD_CACHE_MAX_MB", 2048)) * 1024 * 1024
 DOWNLOAD_CACHE_MIN_FREE_BYTES = max(0, int_env("DOWNLOAD_CACHE_MIN_FREE_MB", 512)) * 1024 * 1024
-WORKER_FALLBACK_API_ATTEMPTS = min(2, max(1, int_env("WORKER_FALLBACK_API_ATTEMPTS", 1)))
+WORKER_FALLBACK_API_ATTEMPTS = min(2, max(1, int_env("WORKER_FALLBACK_API_ATTEMPTS", 2)))
 WORKER_FALLBACK_API_RETRY_DELAY_MS = min(
     5000,
     max(0, int_env("WORKER_FALLBACK_API_RETRY_DELAY_MS", 1000)),
@@ -1766,18 +1765,7 @@ class YouTubeAPI:
                     if not entry.is_file():
                         continue
                     name = entry.name.lower()
-                    if name.endswith(".downloading"):
-                        try:
-                            if time.time() - entry.stat().st_mtime > 6 * 60 * 60:
-                                os.remove(entry.path)
-                                logger.info(
-                                    "Removed stale partial YouTube cache file | file=%s",
-                                    entry.name,
-                                )
-                        except OSError:
-                            pass
-                        continue
-                    if not name.endswith(DOWNLOAD_CACHE_EXTENSIONS):
+                    if name.endswith(".downloading") or not name.endswith(DOWNLOAD_CACHE_EXTENSIONS):
                         continue
                     stat = entry.stat()
                 except OSError:
@@ -1860,7 +1848,7 @@ class YouTubeAPI:
                     "nopart": True,
                     "retries": max_retries,
                     "http_headers": merged_headers,
-                    "concurrent_fragment_downloads": 2,
+                    "concurrent_fragment_downloads": 8,
                 }
                 with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                     ydl.download([url])
@@ -2113,7 +2101,7 @@ class YouTubeAPI:
 
                 response = None
                 for attempt in range(WORKER_FALLBACK_API_ATTEMPTS):
-                    response = session.get(api_url, params=payload, timeout=(4, 8))
+                    response = session.get(api_url, params=payload, timeout=(4, 10))
                     if response.status_code not in {429, 500, 502, 503, 504}:
                         break
                     if attempt + 1 >= WORKER_FALLBACK_API_ATTEMPTS:
