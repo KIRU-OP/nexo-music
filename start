@@ -22,4 +22,13 @@ fi
 # that launch this script under another PID 1 (for example a web terminal),
 # run tini as a child subreaper so orphaned FFmpeg/native worker processes
 # are adopted and waited for instead of accumulating as zombies.
-exec "$PYTHON_BIN" -m nexo
+PID1_NAME="$(cat /proc/1/comm 2>/dev/null || true)"
+if command -v tini >/dev/null 2>&1; then
+    if [ "$PID1_NAME" = "tini" ]; then
+        exec "$PYTHON_BIN" -m nexo
+    fi
+    exec tini -s -- "$PYTHON_BIN" -m nexo
+fi
+
+echo "WARNING: tini is not installed; orphaned child processes may not be reaped."
+exec "$PYTHON_BIN" -m nexo"
