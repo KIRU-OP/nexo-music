@@ -9,7 +9,7 @@ import aiohttp
 from aiohttp import TCPConnector
 from yt_dlp import YoutubeDL
 
-from nexo.core.dir import DOWNLOAD_DIR as _DOWNLOAD_DIR, CACHE_DIR
+from nexo.core.dir import DOWNLOAD_DIR as _DOWNLOAD_DIR
 from nexo.utils.tuning import CHUNK_SIZE, SEM
 from config import API_KEY, API_URL
 
@@ -49,12 +49,12 @@ def _ytdlp_base_opts() -> Dict[str, Union[str, int, bool]]:
         "overwrites": True,
         "continuedl": True,
         "noprogress": True,
-        "concurrent_fragment_downloads": 16,
+        "concurrent_fragment_downloads": 2,
         "http_chunk_size": 1 << 20,
         "socket_timeout": 30,
         "retries": 3,
         "fragment_retries": 3,
-        "cachedir": str(CACHE_DIR),
+        "cachedir": False,
     }
     return opts
 
@@ -67,7 +67,7 @@ async def _get_session() -> aiohttp.ClientSession:
         if _session and not _session.closed:
             return _session
         timeout = aiohttp.ClientTimeout(total=600, sock_connect=20, sock_read=60)
-        connector = TCPConnector(limit=0, ttl_dns_cache=300, enable_cleanup_closed=True)
+        connector = TCPConnector(limit=16, ttl_dns_cache=300, enable_cleanup_closed=True)
         _session = aiohttp.ClientSession(timeout=timeout, connector=connector)
         return _session
 

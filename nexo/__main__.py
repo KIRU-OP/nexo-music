@@ -2,6 +2,7 @@ import asyncio
 import importlib
 import os
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 
 
 def auto_git_pull():
@@ -94,6 +95,16 @@ BOT_COMMANDS = [
 
 
 async def init():
+    # Keep the default executor small on low-pid containers. WebRTC/NTgCalls
+    # needs room to create its own platform threads for voice calls.
+    try:
+        executor_workers = max(1, min(4, int(os.getenv("NEXO_EXECUTOR_WORKERS", "4"))))
+    except (TypeError, ValueError):
+        executor_workers = 4
+    asyncio.get_running_loop().set_default_executor(
+        ThreadPoolExecutor(max_workers=executor_workers, thread_name_prefix="nexo-worker")
+    )
+
     if (
         not config.STRING1
         and not config.STRING2

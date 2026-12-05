@@ -36,6 +36,60 @@ def _cleanup_stale_partial_downloads() -> None:
         )
 
 
+def _cache_limit_bytes() -> int:
+    try:
+        limit_mb = int(os.getenv("NEXO_CACHE_MAX_MB", "64"))
+    except (TypeError, ValueError):
+        limit_mb = 64
+    return max(16, limit_mb) * 1024 * 1024
+
+
+def prune_cache_dir(protected_paths=()) -> int:
+    """Keep generated cache files within a small, configurable disk budget."""
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    protected = {os.path.abspath(str(path)) for path in protected_paths if path}
+    entries = []
+    total_bytes = 0
+
+    for root, dirs, files in os.walk(CACHE_DIR):
+        dirs[:] = [name for name in dirs if not os.path.islink(os.path.join(root, name))]
+        for name in files:
+            path = os.path.join(root, name)
+            try:
+                if os.path.islink(path):
+                    continue
+                stat = os.stat(path)
+            except OSError:
+                continue
+            total_bytes += stat.st_size
+            entries.append((stat.st_mtime, stat.st_size, path))
+
+    limit_bytes = _cache_limit_bytes()
+    removed_files = 0
+    removed_bytes = 0
+    for _, size, path in sorted(entries):
+        if total_bytes <= limit_bytes:
+            break
+        if os.path.abspath(path) in protected or os.path.basename(path).startswith("thumb_"):
+            continue
+        try:
+            os.remove(path)
+        except OSError:
+            continue
+        total_bytes -= size
+        removed_files += 1
+        removed_bytes += size
+
+    if removed_files:
+        LOGGER(__name__).info(
+            "Cache cleanup removed %s file(s) (%s bytes); cache limit=%s MB.",
+            removed_files,
+            removed_bytes,
+            limit_bytes // (1024 * 1024),
+        )
+    return removed_bytes
+
+
 def dirr():
     for file in os.listdir():
         if file.lower().endswith((".jpg", ".jpeg", ".png")):
@@ -45,5 +99,6 @@ def dirr():
     os.makedirs(CACHE_DIR, exist_ok=True)
     os.makedirs(COUPLE_DIR, exist_ok=True)
     _cleanup_stale_partial_downloads()
+    prune_cache_dir()
 
     LOGGER(__name__).info("Directories Updated.")

@@ -1,22 +1,21 @@
 import logging
-from logging.handlers import RotatingFileHandler
 
 from nexo.security import redact_secrets
 
-LOG_FILE = "log.txt"
 LOG_LEVEL = "INFO"
 
 FORMAT = "[%(asctime)s - %(levelname)s] - %(name)s - %(message)s"
 DATEFMT = "%d-%b-%y %H:%M:%S"
 
+# Keep runtime logs on stdout/stderr. Writing log.txt with RotatingFileHandler
+# can fail when a small VPS/container filesystem is full, and the handler then
+# raises another OSError while trying to roll over. The process supervisor can
+# collect stdout without consuming persistent disk space.
 logging.basicConfig(
     level=LOG_LEVEL,
     format=FORMAT,
     datefmt=DATEFMT,
-    handlers=[
-        logging.StreamHandler(),
-        RotatingFileHandler(LOG_FILE, maxBytes=10_000_000, backupCount=3, encoding="utf-8"),
-    ],
+    handlers=[logging.StreamHandler()],
 )
 
 for lib, level in [

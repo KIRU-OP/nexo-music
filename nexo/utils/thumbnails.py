@@ -14,7 +14,7 @@ from urllib.request import Request, urlopen
 from youtubesearchpython.__future__ import VideosSearch
 from nexo import app
 from config import BOT_NAME, YOUTUBE_IMG_URL
-from nexo.core.dir import CACHE_DIR
+from nexo.core.dir import CACHE_DIR, prune_cache_dir
 
 
 # Font paths
@@ -1014,6 +1014,7 @@ async def get_thumb(videoid, user_id=None):
     """Generate an enhanced glassmorphic playback thumbnail."""
     cache_user_id = user_id if user_id is not None else "blank"
     cache_path = card_cache_path(videoid, cache_user_id)
+    prune_cache_dir(protected_paths=(cache_path,))
     if is_valid_image(cache_path):
         return cache_path
 
