@@ -484,8 +484,8 @@ async def search_videos_with_retry(query: str, limit: int = 1) -> list:
 STREAM_HTTP_PROBE_TIMEOUT = max(2, int_env("YOUTUBE_STREAM_HTTP_PROBE_TIMEOUT", 3))
 STREAM_PREFLIGHT_TIMEOUT = max(3, int_env("YOUTUBE_STREAM_PREFLIGHT_TIMEOUT", 8))
 STREAM_PREFLIGHT_ENABLED = bool_env("YOUTUBE_STREAM_PREFLIGHT", False)
-DOWNLOAD_CACHE_MAX_BYTES = max(0, int_env("DOWNLOAD_CACHE_MAX_MB", 2048)) * 1024 * 1024
-DOWNLOAD_CACHE_MIN_FREE_BYTES = max(0, int_env("DOWNLOAD_CACHE_MIN_FREE_MB", 512)) * 1024 * 1024
+DOWNLOAD_CACHE_MAX_BYTES = max(0, int_env("DOWNLOAD_CACHE_MAX_MB", 128)) * 1024 * 1024
+DOWNLOAD_CACHE_MIN_FREE_BYTES = max(0, int_env("DOWNLOAD_CACHE_MIN_FREE_MB", 64)) * 1024 * 1024
 WORKER_FALLBACK_API_ATTEMPTS = min(2, max(1, int_env("WORKER_FALLBACK_API_ATTEMPTS", 2)))
 WORKER_FALLBACK_API_RETRY_DELAY_MS = min(
     5000,
@@ -1848,7 +1848,7 @@ class YouTubeAPI:
                     "nopart": True,
                     "retries": max_retries,
                     "http_headers": merged_headers,
-                    "concurrent_fragment_downloads": 8,
+                    "concurrent_fragment_downloads": 2,
                 }
                 with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                     ydl.download([url])
