@@ -6,7 +6,8 @@ from nexo.misc import db
 
 
 MIN_CACHED_MEDIA_BYTES = 128 * 1024
-PRECACHE_LOOKAHEAD = 2
+PRECACHE_LOOKAHEAD = 1
+_precache_semaphore = asyncio.Semaphore(1)
 _precache_tasks: dict[tuple[int, str, str], asyncio.Task] = {}
 
 
@@ -60,17 +61,18 @@ async def _precache_youtube_queue_item(
     try:
         from nexo import YouTube
 
-        await YouTube.download(
-            videoid,
-            _PrecacheMystic(),
-            videoid=True,
-            video=(streamtype == "video"),
-            stream=True,
-            title=title,
-        )
-        task = getattr(YouTube, "_background_cache_tasks", {}).get(path)
-        if task:
-            await task
+        async with _precache_semaphore:
+            await YouTube.download(
+                videoid,
+                _PrecacheMystic(),
+                videoid=True,
+                video=(streamtype == "video"),
+                stream=True,
+                title=title,
+            )
+            task = getattr(YouTube, "_background_cache_tasks", {}).get(path)
+            if task:
+                await task
         ready = _cache_ready(path)
         if ready:
             LOGGER(__name__).info(
