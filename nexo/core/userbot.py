@@ -1,4 +1,5 @@
 import asyncio
+import os
 
 from pyrogram import Client
 
@@ -42,6 +43,7 @@ class Userbot:
             config.API_HASH,
             session_string=str(config.STRING1),
             no_updates=True,
+            workers=max(2, int(os.getenv("NEXO_ASSISTANT_WORKERS", "4"))),
         )
         self.two = Client(
             "VivaanAssis2",
@@ -49,6 +51,7 @@ class Userbot:
             config.API_HASH,
             session_string=str(config.STRING2),
             no_updates=True,
+            workers=max(2, int(os.getenv("NEXO_ASSISTANT_WORKERS", "4"))),
         )
         self.three = Client(
             "VivaanAssis3",
@@ -56,6 +59,7 @@ class Userbot:
             config.API_HASH,
             session_string=str(config.STRING3),
             no_updates=True,
+            workers=max(2, int(os.getenv("NEXO_ASSISTANT_WORKERS", "4"))),
         )
         self.four = Client(
             "VivaanAssis4",
@@ -63,6 +67,7 @@ class Userbot:
             config.API_HASH,
             session_string=str(config.STRING4),
             no_updates=True,
+            workers=max(2, int(os.getenv("NEXO_ASSISTANT_WORKERS", "4"))),
         )
         self.five = Client(
             "VivaanAssis5",
@@ -70,6 +75,7 @@ class Userbot:
             config.API_HASH,
             session_string=str(config.STRING5),
             no_updates=True,
+            workers=max(2, int(os.getenv("NEXO_ASSISTANT_WORKERS", "4"))),
         )
 
     async def start_assistant(self, client: Client, index: int):

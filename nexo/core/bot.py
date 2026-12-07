@@ -19,8 +19,8 @@ class JARVIS(Client):
             api_hash=config.API_HASH,
             bot_token=config.BOT_TOKEN,
             in_memory=True,
-            workers=48,
-            max_concurrent_transmissions=7,
+            workers=max(4, int(os.getenv("NEXO_BOT_WORKERS", str(min(16, max(4, (os.cpu_count() or 4) // 2)))))),
+            max_concurrent_transmissions=max(1, int(os.getenv("NEXO_MAX_CONCURRENT_TRANSMISSIONS", "4"))),
         )
         self._login_dc = int(os.getenv("BOT_LOGIN_DC", "5"))
         self._login_attempts = max(1, int(os.getenv("BOT_LOGIN_ATTEMPTS", "3")))
