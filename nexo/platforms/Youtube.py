@@ -125,11 +125,19 @@ from config import DURATION_LIMIT, YT_API_KEY, YTPROXY_URL, autoclean
 
 logger = LOGGER(__name__)
 
-# Worker API (kept configurable through env for production overrides)
-WORKER_FALLBACK_API_URL = os.getenv(
-    "WORKER_FALLBACK_API_URL",
-    "https://youtubenewapi.skybotsdeveloper.workers.dev",
-).strip()
+DEFAULT_WORKER_FALLBACK_API_URL = "https://sky-ytapi.ailuna11880.workers.dev"
+LEGACY_WORKER_FALLBACK_API_URL = "https://youtubenewapi.skybotsdeveloper.workers.dev"
+
+
+def _worker_api_url_from_env():
+    value = os.getenv("WORKER_FALLBACK_API_URL", DEFAULT_WORKER_FALLBACK_API_URL).strip()
+    # Existing deployment variables may still point to the old worker.
+    if value.rstrip("/") == LEGACY_WORKER_FALLBACK_API_URL:
+        return DEFAULT_WORKER_FALLBACK_API_URL
+    return value
+
+
+WORKER_FALLBACK_API_URL = _worker_api_url_from_env()
 WORKER_FALLBACK_API_KEY = os.getenv("WORKER_FALLBACK_API_KEY", "itsmesid").strip()
 YTPROXY = (YTPROXY_URL or "").strip().rstrip("/")
 YT_API_KEY = (YT_API_KEY or "").strip()
@@ -2089,74 +2097,94 @@ class YouTubeAPI:
                 logger.warning("Worker fallback API URL/key not set. Skipping worker fallback.")
                 return None
 
+            # Try the configured endpoint first, then the current and legacy workers.
+            api_urls = []
+            for base_url in (
+                WORKER_FALLBACK_API_URL,
+                DEFAULT_WORKER_FALLBACK_API_URL,
+                LEGACY_WORKER_FALLBACK_API_URL,
+            ):
+                normalized = (base_url or "").strip().rstrip("/")
+                if normalized and normalized not in api_urls:
+                    api_urls.append(normalized)
+
+            payload = {
+                "key": WORKER_FALLBACK_API_KEY,
+                "url": f"https://youtube.com/watch?v={vid_id}",
+                "format": media_format,
+            }
             session = None
             try:
                 session = create_session()
-                api_url = f"{WORKER_FALLBACK_API_URL.rstrip('/')}/api"
-                payload = {
-                    "key": WORKER_FALLBACK_API_KEY,
-                    "url": f"https://youtube.com/watch?v={vid_id}",
-                    "format": media_format,
-                }
+                for base_url in api_urls:
+                    api_url = f"{base_url}/api"
+                    try:
+                        response = None
+                        for attempt in range(WORKER_FALLBACK_API_ATTEMPTS):
+                            response = session.get(api_url, params=payload, timeout=(4, 10))
+                            if response.status_code not in {429, 500, 502, 503, 504}:
+                                break
+                            if attempt + 1 >= WORKER_FALLBACK_API_ATTEMPTS:
+                                response.raise_for_status()
+                            logger.warning(
+                                "Worker fallback API transient response | endpoint=%s | format=%s | "
+                                "video_id=%s | status=%s | retry=%s/%s",
+                                base_url,
+                                media_format,
+                                vid_id,
+                                response.status_code,
+                                attempt + 1,
+                                WORKER_FALLBACK_API_ATTEMPTS,
+                            )
+                            response.close()
+                            time.sleep((WORKER_FALLBACK_API_RETRY_DELAY_MS * (attempt + 1)) / 1000)
 
-                response = None
-                for attempt in range(WORKER_FALLBACK_API_ATTEMPTS):
-                    response = session.get(api_url, params=payload, timeout=(4, 10))
-                    if response.status_code not in {429, 500, 502, 503, 504}:
-                        break
-                    if attempt + 1 >= WORKER_FALLBACK_API_ATTEMPTS:
                         response.raise_for_status()
-                    logger.warning(
-                        "Worker fallback API transient response | format=%s | video_id=%s | "
-                        "status=%s | retry=%s/%s",
-                        media_format,
-                        vid_id,
-                        response.status_code,
-                        attempt + 1,
-                        WORKER_FALLBACK_API_ATTEMPTS,
-                    )
-                    response.close()
-                    time.sleep((WORKER_FALLBACK_API_RETRY_DELAY_MS * (attempt + 1)) / 1000)
+                        data = response.json()
+                        if not data.get("success"):
+                            logger.warning(
+                                "Worker fallback API endpoint failed | endpoint=%s | format=%s | "
+                                "video_id=%s | reason=%s",
+                                base_url,
+                                media_format,
+                                vid_id,
+                                data.get("error", "Unknown error"),
+                            )
+                            continue
 
-                response.raise_for_status()
-                data = response.json()
+                        media = select_media_links(data, media_format, prefer_stream=bool(stream))
+                        if not media.get("play_url"):
+                            logger.warning(
+                                "Worker fallback API returned no media URL | endpoint=%s | "
+                                "format=%s | video_id=%s",
+                                base_url,
+                                media_format,
+                                vid_id,
+                            )
+                            continue
 
-                if not data.get("success"):
-                    logger.error(
-                        "Worker fallback API failed | format=%s | video_id=%s | title=%s | reason=%s",
-                        media_format,
-                        vid_id,
-                        log_title,
-                        data.get("error", "Unknown error"),
-                    )
-                    return None
-
-                media = select_media_links(data, media_format, prefer_stream=bool(stream))
-                if not media.get("play_url"):
-                    logger.error(
-                        "Worker fallback API failed | format=%s | video_id=%s | title=%s | reason=no media url",
-                        media_format,
-                        vid_id,
-                        log_title,
-                    )
-                    return None
-                logger.info(
-                    "Worker fallback API selected | format=%s | video_id=%s | title=%s | play_link=%s | cache_link=%s",
-                    media_format,
-                    vid_id,
-                    log_title,
-                    media.get("play_key") or "-",
-                    media.get("cache_key") or "-",
-                )
-                return media
-            except Exception as e:
-                logger.error(
-                    "Worker fallback API failed | format=%s | video_id=%s | title=%s | reason=%s",
-                    media_format,
-                    vid_id,
-                    log_title,
-                    str(e),
-                )
+                        logger.info(
+                            "Worker fallback API selected | endpoint=%s | format=%s | video_id=%s | "
+                            "title=%s | play_link=%s | cache_link=%s",
+                            base_url,
+                            media_format,
+                            vid_id,
+                            log_title,
+                            media.get("play_key") or "-",
+                            media.get("cache_key") or "-",
+                        )
+                        return media
+                    except Exception as exc:
+                        logger.warning(
+                            "Worker fallback API request failed | endpoint=%s | format=%s | "
+                            "video_id=%s | title=%s | reason=%s",
+                            base_url,
+                            media_format,
+                            vid_id,
+                            log_title,
+                            exc,
+                        )
+                        continue
                 return None
             finally:
                 if session:
