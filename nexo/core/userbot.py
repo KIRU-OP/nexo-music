@@ -44,7 +44,6 @@ class Userbot:
             session_string=str(config.STRING1),
             no_updates=True,
             workers=max(2, int(os.getenv("NEXO_ASSISTANT_WORKERS", "4"))),
-            workers=max(2, int(os.getenv("NEXO_ASSISTANT_WORKERS", "4"))),
         )
         self.two = Client(
             "VivaanAssis2",
