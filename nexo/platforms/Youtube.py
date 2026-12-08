@@ -2460,9 +2460,9 @@ class YouTubeAPI:
                 mark_source(vid_id, "audio", "YOUTUBE YT-DLP FALLBACK")
                 return fallback_file, True
 
-            mark_source(vid_id, "audio", "WORKER PRIMARY + XBIT FALLBACK + YT-DLP", ok=False)
+            mark_source(vid_id, "audio", "WORKER + XBIT + ZEFRON + YT-DLP", ok=False)
             logger.error(
-                "YouTube source failed | sources=worker_primary,xbit_fallback,ytdlp | media=audio | video_id=%s | title=%s",
+                "YouTube source failed | sources=worker_primary,xbit_fallback,zefron,ytdlp | media=audio | video_id=%s | title=%s",
                 vid_id,
                 log_title,
             )
@@ -2589,9 +2589,9 @@ class YouTubeAPI:
                 mark_source(vid_id, "video", "YOUTUBE YT-DLP FALLBACK")
                 return fallback_file, True
 
-            mark_source(vid_id, "video", "WORKER PRIMARY + XBIT FALLBACK + YT-DLP", ok=False)
+            mark_source(vid_id, "video", "WORKER + XBIT + ZEFRON + YT-DLP", ok=False)
             logger.error(
-                "YouTube source failed | sources=worker_primary,xbit_fallback,ytdlp | media=video | video_id=%s | title=%s",
+                "YouTube source failed | sources=worker_primary,xbit_fallback,zefron,ytdlp | media=video | video_id=%s | title=%s",
                 vid_id,
                 log_title,
             )
