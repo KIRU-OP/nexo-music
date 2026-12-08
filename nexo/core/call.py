@@ -497,8 +497,7 @@ class Call:
                         track.get("title") or "Unknown Title",
                         played,
                         seconds,
-                    )
-                    await self.play(client, chat_id)
+                    )                    await self.play(client, chat_id)
                     return
             except asyncio.CancelledError:
                 raise
@@ -997,8 +996,7 @@ class Call:
 
     @capture_internal_err
     async def unmute_stream(self, chat_id: int) -> None:
-        assistant = await group_assistant(self, chat_id)
-        await assistant.unmute(chat_id)
+        assistant = await group_assistant(self, chat_id)        await assistant.unmute(chat_id)
 
     @capture_internal_err
     async def stop_stream(self, chat_id: int) -> None:
@@ -1498,7 +1496,6 @@ class Call:
             db[chat_id][0]["played"] = 0
             await delete_queue_message(chat_id, current)
             await _record_played(chat_id, current)
-
             exis = current.get("old_dur")
             if exis:
                 db[chat_id][0]["dur"] = exis
@@ -1556,7 +1553,15 @@ class Call:
                 return
 
             elif "vid_" in queued:
-                mystic = await app.send_message(original_chat_id, _["call_7"])
+                try:
+                    mystic = await app.send_message(original_chat_id, _["call_7"])
+                except pyrogram_errors.ChannelPrivate:
+                    LOGGER(__name__).warning(
+                        "Cannot send download status: bot is not a member of chat %s. "
+                        "Continuing playback without status message.",
+                        original_chat_id,
+                    )
+                    mystic = _SilentMystic()
                 file_path, direct, source_mode = await self._download_youtube_queue_source(
                     videoid,
                     title,
