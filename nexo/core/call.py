@@ -997,7 +997,8 @@ class Call:
 
     @capture_internal_err
     async def unmute_stream(self, chat_id: int) -> None:
-        assistant = await group_assistant(self, chat_id)        await assistant.unmute(chat_id)
+        assistant = await group_assistant(self, chat_id)
+        await assistant.unmute(chat_id)
 
     @capture_internal_err
     async def stop_stream(self, chat_id: int) -> None:
