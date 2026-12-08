@@ -121,7 +121,7 @@ except ImportError:  # pragma: no cover
     def llm_enabled():
         return False
 from nexo.utils.played_db import _same_song
-from config import DURATION_LIMIT, YT_API_KEY, YTPROXY_URL, autoclean
+from config import DURATION_LIMIT, YT_API_KEY, YTPROXY_URL, ZEFRON_API_KEY, autoclean
 
 logger = LOGGER(__name__)
 
@@ -2092,6 +2092,67 @@ class YouTubeAPI:
             )
             schedule_background_cache(cache_url, filepath)
 
+        async def download_zefron_fallback(vid_id, media_type, filepath):
+            """Use ZEFRON's direct download endpoint as a fallback source."""
+            if not ZEFRON_API_KEY:
+                return None, None
+
+            try:
+                endpoint = requests.Request(
+                    "GET",
+                    "https://3-25-100-233.sslip.io/download",
+                    params={
+                        "url": vid_id,
+                        "type": media_type,
+                        "api_key": ZEFRON_API_KEY,
+                    },
+                ).prepare().url
+
+                if stream:
+                    def probe_zefron():
+                        session = requests.Session()
+                        try:
+                            response = session.get(
+                                endpoint,
+                                headers={"Range": "bytes=0-0", "User-Agent": "Mozilla/5.0"},
+                                stream=True,
+                                timeout=(5, 12),
+                            )
+                            content_type = (response.headers.get("content-type") or "").lower()
+                            valid_type = not any(
+                                marker in content_type
+                                for marker in ("application/json", "text/", "text/html")
+                            )
+                            return response.status_code in {200, 206} and valid_type
+                        except Exception:
+                            return False
+                        finally:
+                            session.close()
+
+                    playable = await loop.run_in_executor(None, probe_zefron)
+                    if playable:
+                        mark_source(vid_id, media_type, "ZEFRON API")
+                        schedule_background_cache(endpoint, filepath)
+                        return endpoint, False
+
+                result = await download_from_source(endpoint, filepath)
+                if result and cached_media_ready(result):
+                    mark_source(vid_id, media_type, "ZEFRON API")
+                    return result, True
+                logger.warning(
+                    "ZEFRON API returned no usable %s media | video_id=%s",
+                    media_type,
+                    vid_id,
+                )
+            except Exception as exc:
+                logger.warning(
+                    "ZEFRON API fallback failed | media=%s | video_id=%s | reason=%s",
+                    media_type,
+                    vid_id,
+                    exc,
+                )
+            return None, None
+
         def fetch_worker_fallback_links_sync(vid_id, media_format):
             if not WORKER_FALLBACK_API_URL or not WORKER_FALLBACK_API_KEY:
                 logger.warning("Worker fallback API URL/key not set. Skipping worker fallback.")
@@ -2387,7 +2448,13 @@ class YouTubeAPI:
                     mark_source(vid_id, "audio", "XBIT FALLBACK")
                     return result, True
 
-            # Last resort: download from YouTube itself when both configured APIs fail.
+            zefron_audio, zefron_direct = await download_zefron_fallback(
+                vid_id, "audio", filepath
+            )
+            if zefron_audio:
+                return zefron_audio, zefron_direct
+
+            # Last resort: download from YouTube itself when configured APIs fail.
             fallback_file = await download_youtube_fallback(vid_id, "audio")
             if fallback_file:
                 mark_source(vid_id, "audio", "YOUTUBE YT-DLP FALLBACK")
@@ -2510,7 +2577,13 @@ class YouTubeAPI:
                     mark_source(vid_id, "video", "XBIT FALLBACK")
                     return result, True
 
-            # Last resort: download from YouTube itself when both configured APIs fail.
+            zefron_video, zefron_direct = await download_zefron_fallback(
+                vid_id, "video", filepath
+            )
+            if zefron_video:
+                return zefron_video, zefron_direct
+
+            # Last resort: download from YouTube itself when configured APIs fail.
             fallback_file = await download_youtube_fallback(vid_id, "video")
             if fallback_file:
                 mark_source(vid_id, "video", "YOUTUBE YT-DLP FALLBACK")
