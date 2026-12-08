@@ -497,7 +497,8 @@ class Call:
                         track.get("title") or "Unknown Title",
                         played,
                         seconds,
-                    )                    await self.play(client, chat_id)
+                    )
+                    await self.play(client, chat_id)
                     return
             except asyncio.CancelledError:
                 raise
