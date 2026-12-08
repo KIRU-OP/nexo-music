@@ -46,6 +46,7 @@ ELITE_LLM_API_KEY = getenv("ELITE_LLM_API_KEY", "theelitekey")
 # Vars For API End Point.
 YTPROXY_URL = getenv("YTPROXY_URL", "")  # Optional xBit fallback endpoint.
 YT_API_KEY = getenv("YT_API_KEY", None)  # Optional xBit API key like: xbit_10000000xx0233
+ZEFRON_API_KEY = getenv("ZEFRON_API_KEY", "").strip()  # Optional ZEFRON download API key.
 
 # ── Hosting / deployment ───────────────────────────────────────────────────────
 HEROKU_APP_NAME = getenv("HEROKU_APP_NAME")
