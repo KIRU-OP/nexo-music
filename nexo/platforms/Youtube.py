@@ -121,7 +121,7 @@ except ImportError:  # pragma: no cover
     def llm_enabled():
         return False
 from nexo.utils.played_db import _same_song
-from config import DURATION_LIMIT, YT_API_KEY, YTPROXY_URL, ZEFRON_API_KEY, autoclean
+from config import DURATION_LIMIT, YT_API_KEY, YTPROXY_URL, autoclean
 
 logger = LOGGER(__name__)
 
@@ -141,6 +141,7 @@ WORKER_FALLBACK_API_URL = _worker_api_url_from_env()
 WORKER_FALLBACK_API_KEY = os.getenv("WORKER_FALLBACK_API_KEY", "itsmesid").strip()
 YTPROXY = (YTPROXY_URL or "").strip().rstrip("/")
 YT_API_KEY = (YT_API_KEY or "").strip()
+ZEFRON_API_KEY = "ZEFRONFREE761195961225J"
 MIN_CACHED_MEDIA_BYTES = 128 * 1024
 DOWNLOAD_CACHE_EXTENSIONS = (".m4a", ".mp3", ".mp4", ".webm")
 
