@@ -109,47 +109,109 @@ def _fit_text(draw: ImageDraw.ImageDraw, text: str, max_w: int) -> tuple[ImageFo
 
 def build_video(avatar_path: str, first_name: str, uid: int, username: str, tag: str) -> str:
     """Put avatar + details on the animated template (blocking; run in a thread)."""
+    import shutil
+
     os.makedirs(DOWNLOAD_DIR, exist_ok=True)
-    overlay_path = f"{DOWNLOAD_DIR}/overlay_{tag}.png"
-    video_path = f"{DOWNLOAD_DIR}/welcome_{tag}.mp4"
+    overlay_path = os.path.join(DOWNLOAD_DIR, f"overlay_{tag}.png")
+    video_path = os.path.join(DOWNLOAD_DIR, f"welcome_{tag}.mp4")
 
-    overlay = Image.new("RGBA", CANVAS_SIZE, (0, 0, 0, 0))
-    with Image.open(avatar_path) as src:
-        avatar = _circle(src)
-    overlay.paste(avatar, AVATAR_POS, avatar)
-
-    draw = ImageDraw.Draw(overlay)
-    values = {"name": first_name, "id": str(uid), "username": username}
-    for key, text in values.items():
-        x, y = FIELDS[key]
-        font, text = _fit_text(draw, text, TEXT_RIGHT_EDGE - x)
-        draw.text((x, y), text, fill=TEXT_COLOR, font=font, anchor="ls")
-    overlay.save(overlay_path)
-
-    width, height = VIDEO_SIZE
     try:
-        subprocess.run(
-            [
-                "ffmpeg", "-y", "-loglevel", "error",
-                "-i", TEMPLATE_PATH,
-                "-i", overlay_path,
-                "-filter_complex",
-                f"[1:v]scale={width}:{height}[ov];[0:v][ov]overlay=0:0,format=yuv420p",
-                "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
-                "-movflags", "+faststart",
-                video_path,
-            ],
-            check=True,
+        ffmpeg = shutil.which("ffmpeg")
+        if not ffmpeg:
+            raise RuntimeError("FFmpeg executable was not found in PATH")
+
+        template_path = os.path.abspath(TEMPLATE_PATH)
+        avatar_path = os.path.abspath(avatar_path)
+
+        if not os.path.isfile(template_path):
+            raise FileNotFoundError(f"Welcome template not found: {template_path}")
+        if not os.path.isfile(avatar_path):
+            raise FileNotFoundError(f"Welcome avatar not found: {avatar_path}")
+        if not os.path.isfile(FONT_PATH):
+            raise FileNotFoundError(f"Welcome font not found: {os.path.abspath(FONT_PATH)}")
+
+        overlay = Image.new("RGBA", CANVAS_SIZE, (0, 0, 0, 0))
+        with Image.open(avatar_path) as src:
+            avatar = _circle(src)
+
+        overlay.paste(avatar, AVATAR_POS, avatar)
+        draw = ImageDraw.Draw(overlay)
+
+        values = {
+            "name": first_name or "Member",
+            "id": str(uid),
+            "username": username or "No Username",
+        }
+        for key, value in values.items():
+            x, y = FIELDS[key]
+            font, fitted_value = _fit_text(draw, value, TEXT_RIGHT_EDGE - x)
+            draw.text(
+                (x, y),
+                fitted_value,
+                fill=TEXT_COLOR,
+                font=font,
+                anchor="ls",
+            )
+
+        overlay.save(overlay_path, format="PNG")
+
+        width, height = VIDEO_SIZE
+        command = [
+            ffmpeg,
+            "-hide_banner", "-y", "-loglevel", "error",
+            "-filter_complex_threads", "1",
+            "-i", template_path,
+            "-loop", "1", "-framerate", "30", "-i", overlay_path,
+            "-filter_complex",
+            (
+                f"[1:v]scale={width}:{height}:flags=lanczos[ov];"
+                "[0:v][ov]overlay=0:0:shortest=1,"
+                "format=yuv420p[out]"
+            ),
+            "-map", "[out]",
+            "-an",
+            "-c:v", "libx264",
+            "-preset", "veryfast",
+            "-crf", "23",
+            "-threads", "2",
+            "-pix_fmt", "yuv420p",
+            "-movflags", "+faststart",
+            "-shortest",
+            video_path,
+        ]
+
+        result = subprocess.run(
+            command,
+            check=False,
             capture_output=True,
-            timeout=90,
+            text=True,
+            timeout=120,
         )
+        if result.returncode != 0:
+            error = (result.stderr or result.stdout or "No FFmpeg diagnostics").strip()
+            raise RuntimeError(
+                f"FFmpeg exited with code {result.returncode}: {error[-4000:]}"
+            )
+
+        if not os.path.isfile(video_path) or os.path.getsize(video_path) == 0:
+            raise RuntimeError("FFmpeg completed without producing a valid welcome video")
+
+        return video_path
+
     except Exception:
-        if os.path.exists(video_path):
-            os.remove(video_path)
+        try:
+            if os.path.exists(video_path):
+                os.remove(video_path)
+        except OSError:
+            LOGGER.warning("Could not remove failed welcome video: %s", video_path)
         raise
+
     finally:
-        os.remove(overlay_path)
-    return video_path
+        try:
+            if os.path.exists(overlay_path):
+                os.remove(overlay_path)
+        except OSError:
+            LOGGER.warning("Could not remove welcome overlay: %s", overlay_path)
 
 
 def _button(text: str, *, style: str | None = None, **kwargs) -> InlineKeyboardButton:
