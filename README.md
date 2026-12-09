@@ -92,6 +92,26 @@ Built around Telegram voice-chat technology, NEXO focuses on a smooth listening 
 
 ---
 
+## ☁️ One-Click Deploy on Aoi
+
+Deploy **NEXO MUSIC** directly through Aoi using the repository template:
+
+<p align="center">
+  <a href="https://www.aoinetwork.in/deploy?template=https://github.com/KIRU-OP/nexo-music">
+    <img src="https://img.shields.io/badge/Deploy%20on-Aoi-3DDC97?style=for-the-badge" alt="Deploy on Aoi" />
+  </a>
+</p>
+
+Aoi reads the deployment settings from the root-level [`aoi.json`](aoi.json) file.
+
+1. Open the **Deploy on Aoi** link above.
+2. Configure the required environment variables when prompted.
+3. Start the deployment after reviewing your configuration.
+
+Keep your bot token, assistant session, and database credentials private. Deployment availability and runtime support are controlled by Aoi.
+
+---
+
 ## 🚀 Get It Running
 
 <details>
