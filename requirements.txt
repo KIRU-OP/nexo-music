@@ -36,6 +36,6 @@ SpeechRecognition
 spotipy
 tgcrypto
 unidecode
-yt-dlp==2026.7.4
+yt-dlp==2026.12.6
 youtube-search-python
 ytmusicapi>=1.8.4
