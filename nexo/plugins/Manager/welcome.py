@@ -20,7 +20,7 @@ from nexo.mongo.welcomedb import bump, cool, is_on, set_state
 LOGGER = logging.getLogger(__name__)
 
 # ───────────────────────── PATHS ─────────────────────────
-TEMPLATE_PATH = "nexo/assets/vivaan/welcome_template.mp4"   # animated 1280 x 720 template
+TEMPLATE_PATH = "nexo/assets/vivaan/Welcome.mp4"   # animated 1280 x 720 template
 FALLBACK_PIC = "nexo/assets/upic.png"
 FONT_PATH = "nexo/assets/vivaan/Arimo.ttf"
 DOWNLOAD_DIR = "downloads"
