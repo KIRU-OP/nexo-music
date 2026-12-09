@@ -1,6 +1,8 @@
 import asyncio
 import html
+import logging
 import os
+import subprocess
 
 from PIL import Image, ImageDraw, ImageFont
 from pyrogram import enums, filters
@@ -15,8 +17,10 @@ from pyrogram.types import (
 from nexo import app
 from nexo.mongo.welcomedb import bump, cool, is_on, set_state
 
+LOGGER = logging.getLogger(__name__)
+
 # ───────────────────────── PATHS ─────────────────────────
-BG_PATH = "nexo/assets/vivaan/welcome.png"   # 1672 x 941 premium template
+TEMPLATE_PATH = "nexo/assets/vivaan/welcome_template.mp4"   # animated 1280 x 720 template
 FALLBACK_PIC = "nexo/assets/upic.png"
 FONT_PATH = "nexo/assets/vivaan/Arimo.ttf"
 DOWNLOAD_DIR = "downloads"
@@ -36,21 +40,27 @@ CAPTION_TXT = """\
 
 ✨ ᴡᴇ ᴀʀᴇ ɢʟᴀᴅ ᴛᴏ ʜᴀᴠᴇ ʏᴏᴜ ᴡɪᴛʜ ᴜs."""
 
-# ───────────────────────── IMAGE LAYOUT (1672 x 941) ─────────────────────────
-# Avatar sits inside the gold ring of the template.
-AVATAR_SIZE = 412
-AVATAR_POS = (1141, 232)
+# ───────────────────────── VIDEO LAYOUT (design size 1672 x 941) ─────────────────────────
+# The overlay is drawn at design size, then scaled to the video size by ffmpeg.
+CANVAS_SIZE = (1672, 941)
+VIDEO_SIZE = (1280, 720)
 
-# Each field: (text start x, baseline y, max text width).
-# The baseline sits just above the thin gold line printed in the template.
-TEXT_RIGHT_EDGE = 892
+# Avatar sits inside the gold ring of the template.
+AVATAR_SIZE = 424
+AVATAR_POS = (1070, 258)
+
+# Each field: (text start x, baseline y).
+TEXT_RIGHT_EDGE = 910
 FIELDS = {
-    "name": (372, 472),
-    "id": (312, 614),
-    "username": (422, 756),
+    "name": (332, 418),
+    "id": (290, 552),
+    "username": (384, 686),
 }
-TEXT_COLOR = (243, 230, 196)    # warm ivory, matches the gold theme
-FONT_START, FONT_MIN = 40, 22
+TEXT_COLOR = (255, 255, 255)
+FONT_START, FONT_MIN = 36, 22
+
+# Max videos encoded at the same time (increase only on a strong server).
+RENDER_LIMIT = asyncio.Semaphore(2)
 
 # ───────────────────────── ANTI-SPAM SETTINGS ─────────────────────────
 JOIN_THRESHOLD = 20     # joins inside TIME_WINDOW that count as a raid
@@ -97,25 +107,49 @@ def _fit_text(draw: ImageDraw.ImageDraw, text: str, max_w: int) -> tuple[ImageFo
     return font, text + "…"
 
 
-def build_pic(avatar_path: str, first_name: str, uid: int, username: str) -> str:
-    """Compose the welcome card and return the saved file path (blocking; run in a thread)."""
-    card = Image.open(BG_PATH).convert("RGBA")
+def build_video(avatar_path: str, first_name: str, uid: int, username: str, tag: str) -> str:
+    """Put avatar + details on the animated template (blocking; run in a thread)."""
+    os.makedirs(DOWNLOAD_DIR, exist_ok=True)
+    overlay_path = f"{DOWNLOAD_DIR}/overlay_{tag}.png"
+    video_path = f"{DOWNLOAD_DIR}/welcome_{tag}.mp4"
 
+    overlay = Image.new("RGBA", CANVAS_SIZE, (0, 0, 0, 0))
     with Image.open(avatar_path) as src:
         avatar = _circle(src)
-    card.paste(avatar, AVATAR_POS, avatar)
+    overlay.paste(avatar, AVATAR_POS, avatar)
 
-    draw = ImageDraw.Draw(card)
+    draw = ImageDraw.Draw(overlay)
     values = {"name": first_name, "id": str(uid), "username": username}
     for key, text in values.items():
         x, y = FIELDS[key]
         font, text = _fit_text(draw, text, TEXT_RIGHT_EDGE - x)
         draw.text((x, y), text, fill=TEXT_COLOR, font=font, anchor="ls")
+    overlay.save(overlay_path)
 
-    os.makedirs(DOWNLOAD_DIR, exist_ok=True)
-    path = f"{DOWNLOAD_DIR}/welcome_{uid}.png"
-    card.convert("RGB").save(path, optimize=True)
-    return path
+    width, height = VIDEO_SIZE
+    try:
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-loglevel", "error",
+                "-i", TEMPLATE_PATH,
+                "-i", overlay_path,
+                "-filter_complex",
+                f"[1:v]scale={width}:{height}[ov];[0:v][ov]overlay=0:0,format=yuv420p",
+                "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+                "-movflags", "+faststart",
+                video_path,
+            ],
+            check=True,
+            capture_output=True,
+            timeout=90,
+        )
+    except Exception:
+        if os.path.exists(video_path):
+            os.remove(video_path)
+        raise
+    finally:
+        os.remove(overlay_path)
+    return video_path
 
 
 def _button(text: str, *, style: str | None = None, **kwargs) -> InlineKeyboardButton:
@@ -220,29 +254,34 @@ async def welcome(client, update: ChatMemberUpdated):
         return
 
     user = new.user
-    avatar = img = None
+    tag = f"{abs(cid)}_{user.id}"   # unique per chat + user, so files never clash
+    avatar = video = None
     try:
         # Profile photo with a safe fallback if missing or the download fails.
         avatar = FALLBACK_PIC
         if user.photo:
             try:
                 avatar = await client.download_media(
-                    user.photo.big_file_id, file_name=f"{DOWNLOAD_DIR}/pp_{user.id}.png"
+                    user.photo.big_file_id, file_name=f"{DOWNLOAD_DIR}/pp_{tag}.png"
                 ) or FALLBACK_PIC
             except Exception:
                 avatar = FALLBACK_PIC
 
         username = f"@{user.username}" if user.username else "No Username"
 
-        # Pillow is blocking, so keep it off the event loop.
-        img = await asyncio.to_thread(build_pic, avatar, user.first_name or "Member", user.id, username)
+        # Pillow and ffmpeg are blocking, so keep them off the event loop.
+        async with RENDER_LIMIT:
+            video = await asyncio.to_thread(
+                build_video, avatar, user.first_name or "Member", user.id, username, tag
+            )
 
         count = await client.get_chat_members_count(cid)
         bot_username = await _bot_username(client)
 
-        sent = await client.send_photo(
+        # A silent MP4 sent as an animation auto-plays and loops in Telegram.
+        sent = await client.send_animation(
             cid,
-            img,
+            video,
             caption=build_caption(update.chat.title, user, username, count),
             parse_mode=enums.ParseMode.HTML,
             reply_markup=build_keyboard(user.id, bot_username),
@@ -260,14 +299,15 @@ async def welcome(client, update: ChatMemberUpdated):
     except TopicClosed:
         return
     except Exception:
-        # Image pipeline failed: fall back to a plain greeting.
+        LOGGER.exception("Welcome video failed in chat %s", cid)
+        # Video pipeline failed: fall back to a plain greeting.
         try:
             await client.send_message(cid, f"Welcome, {user.mention}!")
         except TopicClosed:
             return
     finally:
         # Remove temp files, never the bundled assets.
-        for path in (avatar, img):
+        for path in (avatar, video):
             if path and os.path.exists(path) and "nexo/assets" not in path:
                 try:
                     os.remove(path)
