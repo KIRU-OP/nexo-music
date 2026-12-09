@@ -1,0 +1,108 @@
+{
+  "name": "NEXO Music",
+  "description": "Telegram voice-chat music bot with audio/video streaming, queue controls, FFmpeg and YouTube support.",
+  "website": "https://t.me/kiru_bots",
+  "keywords": ["telegram", "music", "python", "voice-chat", "ffmpeg", "bot"],
+  "recommended_ram": 1024,
+  "start_command": "python3 -m nexo",
+  "start_file": "nexo/__main__.py",
+  "requirements_file": "requirements.txt",
+  "buildpacks": ["ffmpeg", "deno", "yt-dlp", "gcc", "git"],
+  "apt_packages": [],
+  "env": {
+    "API_ID": {
+      "description": "Telegram API ID from my.telegram.org",
+      "required": true
+    },
+    "API_HASH": {
+      "description": "Telegram API hash from my.telegram.org",
+      "required": true,
+      "secret": true
+    },
+    "BOT_TOKEN": {
+      "description": "Telegram bot token from @BotFather",
+      "required": true,
+      "secret": true
+    },
+    "OWNER_ID": {
+      "description": "Telegram numeric user ID of the bot owner",
+      "required": true
+    },
+    "LOGGER_ID": {
+      "description": "Telegram group or channel ID used for bot logs",
+      "required": true
+    },
+    "STRING_SESSION": {
+      "description": "Pyrogram assistant account session string",
+      "required": true,
+      "secret": true
+    },
+    "MONGO_DB_URI": {
+      "description": "MongoDB connection URI",
+      "required": true,
+      "secret": true
+    },
+    "COOKIE_URL": {
+      "description": "Optional URL to a YouTube cookies file",
+      "required": false,
+      "secret": true
+    },
+    "QUEUE_LIMIT": {
+      "description": "Maximum number of tracks in a queue",
+      "required": false,
+      "value": "10"
+    },
+    "PLAYLIST_FETCH_LIMIT": {
+      "description": "Maximum tracks to fetch from a playlist",
+      "required": false,
+      "value": "10"
+    },
+    "API_URL": {
+      "description": "Optional external downloader API base URL",
+      "required": false
+    },
+    "API_KEY": {
+      "description": "Optional external API key",
+      "required": false,
+      "secret": true
+    },
+    "DEEP_API": {
+      "description": "Optional DeepAI API key",
+      "required": false,
+      "secret": true
+    },
+    "REPLICATE_API_TOKEN": {
+      "description": "Optional Replicate API token",
+      "required": false,
+      "secret": true
+    },
+    "HF_TOKEN": {
+      "description": "Optional Hugging Face access token",
+      "required": false,
+      "secret": true
+    },
+    "YTPROXY_URL": {
+      "description": "Optional YouTube proxy or fallback API URL",
+      "required": false
+    },
+    "YT_API_KEY": {
+      "description": "Optional YouTube fallback API key",
+      "required": false,
+      "secret": true
+    },
+    "ZEFRON_API_KEY": {
+      "description": "Optional Zefron downloader API key",
+      "required": false,
+      "secret": true
+    },
+    "SPOTIFY_CLIENT_ID": {
+      "description": "Optional Spotify application client ID",
+      "required": false
+    },
+    "SPOTIFY_CLIENT_SECRET": {
+      "description": "Optional Spotify application client secret",
+      "required": false,
+      "secret": true
+    }
+  }
+}
