@@ -676,20 +676,18 @@ class Call:
 
         try:
             user = await app.get_users(user_id)
-            # Pyrogram's mention is an HTML tg://user link. Keep it as HTML
-            # instead of Markdown, which exposes the raw URL in the message.
-            mention = user.mention
+            name = user.first_name or "Unknown User"
             username = f" (@{user.username})" if user.username else ""
         except Exception:
-            mention = f'<a href="tg://user?id={int(user_id)}">Unknown User</a>'
+            name = "Unknown User"
             username = ""
 
         try:
+            # Send plain text: this Pyrogram parser does not accept "html".
             await app.send_message(
                 notify_chat_id,
-                f"🎧 {mention}{username} joined the voice chat.\n"
-                f"🆔 User ID: <code>{int(user_id)}</code>",
-                parse_mode="html",
+                f"🎧 {name}{username} joined the voice chat.\n"
+                f"🆔 User ID: {int(user_id)}",
             )
         except (ChatWriteForbidden, Forbidden):
             LOGGER(__name__).warning(
