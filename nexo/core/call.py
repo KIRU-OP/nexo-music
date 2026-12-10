@@ -81,6 +81,7 @@ from nexo.utils.autoplay_context_db import (
     set_context_kind as set_autoplay_context_kind,
     note_played as note_autoplay_seed,
     detect_mood as detect_autoplay_mood,
+    extract_artist as extract_autoplay_artist,
     set_context_mood as set_autoplay_context_mood,
 )
 from nexo.utils.played_db import add_played, is_played
@@ -1230,7 +1231,10 @@ class Call:
                 # Mood-only mode: any artist is allowed, but language + mood stay fixed.
                 # Both modes: keep the original artist/core as well as language + mood.
                 artist = (
-                    ctx.get("artist") or ctx.get("core") or ctx.get("ignore") or ""
+                    ctx.get("artist")
+                    or ctx.get("core")
+                    or ctx.get("ignore")
+                    or extract_autoplay_artist(finished_track.get("title") or "")
                     if auto_play_enabled else ""
                 )
                 await set_autoplay_context_mood(
