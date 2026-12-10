@@ -59,6 +59,7 @@ from nexo.utils.database import (
     remove_active_chat,
     remove_active_video_chat,
     set_autoplay,
+    get_automood,
     set_loop,
     set_vcnotify,
 )
@@ -79,6 +80,7 @@ from nexo.utils.autoplay_context_db import (
     get_context as get_autoplay_context,
     set_context_kind as set_autoplay_context_kind,
     note_played as note_autoplay_seed,
+    detect_mood as detect_autoplay_mood,
 )
 from nexo.utils.played_db import add_played, is_played
 from nexo.utils.voiceplay_policy import should_prompt_after_track
@@ -1205,6 +1207,38 @@ class Call:
             ctx = await get_autoplay_context(chat_id)
         except Exception as err:
             LOGGER(__name__).warning("autoplay context read failed | %s", err)
+
+        # Auto Mood overrides an old artist/topic lock for this autoplay cycle.
+        # Keep the current song's language context, but select the next track by mood.
+        try:
+            if await get_automood(chat_id):
+                mood = detect_autoplay_mood(finished_track.get("title") or "")
+                ctx = dict(ctx or {})
+                ctx.update(
+                    {
+                        "kind": "song",
+                        "artist": "",
+                        "core": "",
+                        "ignore": "",
+                        "search": "",
+                        "query": "",
+                        "mood": mood if mood != "normal" else None,
+                        "mood_only": True,
+                    }
+                )
+                LOGGER(__name__).info(
+                    "Auto Mood active | chat_id=%s | mood=%s | seed=%s",
+                    chat_id,
+                    mood,
+                    finished_track.get("title"),
+                )
+        except Exception as err:
+            LOGGER(__name__).warning(
+                "Auto Mood context setup failed | chat_id=%s | %s",
+                chat_id,
+                err,
+            )
+
         core = (ctx or {}).get("ignore") or (ctx or {}).get("core") or (ctx or {}).get("artist", "")
 
         finished_title = str(finished_track.get("title") or "")
