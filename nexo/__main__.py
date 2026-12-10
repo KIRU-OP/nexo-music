@@ -93,6 +93,38 @@ BOT_COMMANDS = [
 ]
 
 
+def load_plugins():
+    """Load plugins independently so one broken plugin cannot block the rest."""
+    loaded = []
+    failed = []
+
+    for module_path in ALL_MODULES:
+        module_name = "nexo.plugins" + module_path
+        try:
+            importlib.import_module(module_name)
+            loaded.append(module_name)
+        except Exception:
+            failed.append(module_name)
+            LOGGER("nexo.plugins").exception(
+                "Plugin failed to load: %s", module_name
+            )
+
+    LOGGER("nexo.plugins").info(
+        "Plugin loading finished: %d loaded, %d failed, %d discovered.",
+        len(loaded), len(failed), len(ALL_MODULES),
+    )
+    if failed:
+        LOGGER("nexo.plugins").error(
+            "Failed plugins: %s", ", ".join(failed)
+        )
+    if not loaded:
+        LOGGER("nexo.plugins").critical(
+            "No plugins loaded successfully. Check the errors above."
+        )
+
+    return loaded, failed
+
+
 async def init():
     if (
         not config.STRING1
@@ -116,7 +148,7 @@ async def init():
         for user_id in users:
             BANNED_USERS.add(user_id)
     except Exception:
-        pass
+        LOGGER("nexo").exception("Could not load the banned-users lists.")
 
     await app.start()
     await app.set_bot_commands(BOT_COMMANDS)
@@ -133,27 +165,26 @@ async def init():
         )
         exit()
     except Exception:
-        pass
+        LOGGER("nexo").exception("Assistant startup stream check failed.")
 
     await JARVIS.decorators()
-    for all_module in ALL_MODULES:
-        importlib.import_module("nexo.plugins" + all_module)
+    load_plugins()
 
-    LOGGER("nexo.plugins").info("Modules loaded.")
-    LOGGER("nexo").info(
-        "\x41\x6e\x6e\x69\x65\x20\x4d\x75\x73\x69\x63\x20\x52\x6f\x62\x6f\x74\x20\x53\x74\x61\x72\x74\x65\x64\x20\x53\x75\x63\x63\x65\x73\x73\x66\x75\x6c\x6c\x79\x2e\x2e\x2e"
-    )
+    LOGGER("nexo").info("NEXO Music bot started.")
     await idle()
+
     try:
         weather_plugin = importlib.import_module("nexo.plugins.Kishu.weather")
         await weather_plugin.close_weather_http_client()
     except Exception:
-        pass
+        LOGGER("nexo").exception("Could not close the weather HTTP client.")
+
     try:
         song_plugin = importlib.import_module("nexo.plugins.tools.song")
         await song_plugin.close_song_http_client()
     except Exception:
-        pass
+        LOGGER("nexo").exception("Could not close the song HTTP client.")
+
     await close_lyrics_http_client()
     await app.stop()
     await userbot.stop()
