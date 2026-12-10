@@ -7,7 +7,12 @@ from pyrogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMa
 
 from config import BANNED_USERS
 from nexo.button_styles import danger_button, primary_button, success_button
-from nexo.utils.database import get_autoplay, set_autoplay, get_automood, set_automood
+from nexo.utils.database import (
+    get_autoplay,
+    set_autoplay,
+    get_automood,
+    set_automood,
+)
 from nexo.utils.formatters import time_to_seconds
 
 # Voice Play ke saath autoplay conflict na ho, isliye optional import
