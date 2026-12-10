@@ -1417,7 +1417,8 @@ async def pick_next(chat_id: int, candidates: List[dict], ctx: Optional[dict] = 
         if not art_hit:
             if blocked and hint in blocked:
                 continue
-            if strict_lang and hint and hint != lang:    # Bhojpuri seed par Hindi/English/Punjabi nahi
+            # Strict-language Auto Mood must reject unknown-language results too.
+            if strict_lang and hint != lang:
                 continue
         lang_ok = bool(lang) and hint == lang
 
