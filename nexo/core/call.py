@@ -1233,7 +1233,11 @@ class Call:
                     finished_track.get("title"),
                 )
         except Exception as err:
-            LOGGER(__name__).warning("Auto Mood context setup failed | chat_id=%s | %s", chat_id, err)
+            LOGGER(__name__).warning(
+                "Auto Mood context setup failed | chat_id=%s | %s",
+                chat_id,
+                err,
+            )
 
         core = (ctx or {}).get("ignore") or (ctx or {}).get("core") or (ctx or {}).get("artist", "")
 
