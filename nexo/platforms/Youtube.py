@@ -1080,8 +1080,9 @@ class YouTubeAPI:
         c = ctx or {}
         seed_lang = normalize_lang(lang) if lang else (c.get("lang") or None)
         seed_mood = mood or c.get("mood") or None
-        seed_artist = (c.get("artist") or "").strip()
-        if not seed_artist and _resolve_artist is not None:
+        mood_only = bool(c.get("mood_only"))
+        seed_artist = "" if mood_only else (c.get("artist") or "").strip()
+        if not mood_only and not seed_artist and _resolve_artist is not None:
             try:   # seed ke title / channel se artist (ctx save nahi hua ho tab bhi)
                 seed_artist = _resolve_artist(title, channel or seed_channel_from(await get_first())) or ""
             except Exception as err:
