@@ -81,6 +81,7 @@ from nexo.utils.autoplay_context_db import (
     set_context_kind as set_autoplay_context_kind,
     note_played as note_autoplay_seed,
     detect_mood as detect_autoplay_mood,
+    set_context_mood as set_autoplay_context_mood,
 )
 from nexo.utils.played_db import add_played, is_played
 from nexo.utils.voiceplay_policy import should_prompt_after_track
@@ -1212,8 +1213,17 @@ class Call:
         # Keep the current song's language context, but select the next track by mood.
         try:
             if await get_automood(chat_id):
-                mood = detect_autoplay_mood(finished_track.get("title") or "")
                 ctx = dict(ctx or {})
+                # Lock the first detected mood for this Auto Mood session. A skipped
+                # or autoplayed song must not silently switch the session to another mood.
+                mood = (
+                    ctx.get("mood")
+                    if ctx.get("mood_only") and ctx.get("mood")
+                    else detect_autoplay_mood(finished_track.get("title") or "")
+                )
+                if mood == "normal":
+                    mood = ctx.get("mood") or None
+                await set_autoplay_context_mood(chat_id, mood, mood_only=True)
                 ctx.update(
                     {
                         "kind": "song",
@@ -1222,14 +1232,14 @@ class Call:
                         "ignore": "",
                         "search": "",
                         "query": "",
-                        "mood": mood if mood != "normal" else None,
+                        "mood": mood,
                         "mood_only": True,
                     }
                 )
                 LOGGER(__name__).info(
                     "Auto Mood active | chat_id=%s | mood=%s | seed=%s",
                     chat_id,
-                    mood,
+                    mood or "unclassified",
                     finished_track.get("title"),
                 )
         except Exception as err:
