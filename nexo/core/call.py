@@ -686,7 +686,9 @@ class Call:
             # Send plain text: this Pyrogram parser does not accept "html".
             await app.send_message(
                 notify_chat_id,
-                f"🎧 {name}{username} joined the voice chat.\n"
+                f"🎧 Voice Chat Update\n\n"
+                f"👤 {name}{username}\n"
+                f"✅ Has joined the voice chat.\n"
                 f"🆔 User ID: {int(user_id)}",
             )
         except (ChatWriteForbidden, Forbidden):
