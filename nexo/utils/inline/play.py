@@ -276,10 +276,6 @@ def _register_autoplay_callback():
 
             await set_autoplay(chat_id, new_state)
             set_autoplay_ui(chat_id, new_state)
-            if not new_state:
-                await set_automood(chat_id, False)
-                AUTOMOOD_UI[chat_id] = False
-
             LOGGER.info(
                 "Autoplay toggled | chat_id=%s | new_state=%s", chat_id, new_state
             )
@@ -297,8 +293,6 @@ def _register_autoplay_callback():
                 [
                     autoplay_button(chat_id, new_state)
                     if (b.callback_data or "").startswith("AutoplayToggle|")
-                    else automood_button(chat_id, False)
-                    if (b.callback_data or "").startswith("AutoMoodToggle|") and not new_state
                     else b
                     for b in row
                 ]
@@ -334,10 +328,6 @@ def _register_automood_callback():
             )
 
         current_state = _to_bool(await get_automood(chat_id))
-        if not current_state and not _to_bool(await get_autoplay(chat_id)):
-            return await query.answer(
-                "Auto Mood ke liye pehle Auto Play ON karo.", show_alert=True
-            )
 
         try:
             new_state = not current_state
