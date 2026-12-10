@@ -310,7 +310,7 @@ def _register_automood_callback():
     from nexo import app
 
     @app.on_callback_query(
-        filters.regex(r"^AutoMoodToggle\\|") & ~BANNED_USERS, group=-1
+        filters.regex(r"^AutoMoodToggle\|") & ~BANNED_USERS, group=-1
     )
     async def automood_toggle_cb(_, query: CallbackQuery):
         try:
@@ -323,13 +323,14 @@ def _register_automood_callback():
                 "Sirf admins Auto Mood change kar sakte hain.", show_alert=True
             )
 
-        if not _to_bool(await get_autoplay(chat_id)):
+        current_state = _to_bool(await get_automood(chat_id))
+        if not current_state and not _to_bool(await get_autoplay(chat_id)):
             return await query.answer(
-                "Pehle Auto Play ON karo.", show_alert=True
+                "Auto Mood ke liye pehle Auto Play ON karo.", show_alert=True
             )
 
         try:
-            new_state = not _to_bool(await get_automood(chat_id))
+            new_state = not current_state
             await set_automood(chat_id, new_state)
             AUTOMOOD_UI[chat_id] = new_state
         except Exception as e:
