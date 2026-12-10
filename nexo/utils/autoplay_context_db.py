@@ -53,7 +53,7 @@ LANG_TITLE_INDICATORS = {
 INCOMPATIBLE_LANGS = {
     "hindi":    ["bhojpuri", "haryanvi", "gujarati", "tamil", "telugu", "bengali", "marathi"],
     "punjabi":  ["bhojpuri", "haryanvi", "tamil", "telugu", "bengali"],
-    "bhojpuri": ["punjabi", "haryanvi", "tamil", "telugu", "bengali", "gujarati"],
+    "bhojpuri": ["punjabi", "haryanvi", "tamil", "telugu", "bengali", "gujarati", "english"],
     "haryanvi": ["bhojpuri", "punjabi", "tamil", "telugu", "bengali", "gujarati"],
     "tamil":    ["hindi", "punjabi", "bhojpuri", "haryanvi", "telugu", "bengali"],
     "telugu":   ["hindi", "punjabi", "bhojpuri", "haryanvi", "tamil", "bengali"],
@@ -129,6 +129,7 @@ MOOD_DB = {
     "sad":        ["sad", "broken", "heart", "bewafa", "alone", "cry", "dard", "tanha", "rula", "sad song"],
     "love":       ["love", "romantic", "ishq", "pyaar", "mohabbat", "love song", "romantic song", "pyar", "ishq wala"],
     "party":      ["party", "dj", "dance", "club", "bhangra", "party song", "dj song", "dance song", "masala"],
+    "rangdar":    ["rangdar", "rangdari", "rangdaar", "dabang", "dabangg", "dabangi", "bhaukal", "raub", "dabdaba", "attitude song", "desi attitude"],
     "wedding":    ["wedding", "shaadi", "marriage", "dulhan", "mehendi", "sangeet"],
     "devotional": ["devotional", "bhajan", "aarti", "mantra", "shiva", "krishna", "ram", "ganesha", "hanuman"],
     "oldschool":  ["old", "classic", "90s", "80s", "kishore", "lata", "rafi", "old song", "retro", "purana"],
@@ -1230,6 +1231,7 @@ _MOOD_QUERIES = {
     "sad":        lambda lp: [f"sad {lp} songs", f"heartbreak {lp} songs"] + (["bewafa songs"] if lp == "hindi" else []),
     "love":       lambda lp: [f"romantic {lp} songs", f"love {lp} songs"] + (["ishq wala love song"] if lp == "hindi" else []),
     "party":      lambda lp: [f"party {lp} songs", f"dance {lp} songs"],
+    "rangdar":    lambda lp: [f"{lp} rangdar songs", f"{lp} rangdari song", f"{lp} dabang songs", f"{lp} attitude songs"],
     "wedding":    lambda lp: [f"wedding {lp} songs"] + (["shaadi sangeet songs"] if lp == "hindi" else [f"{lp} shaadi songs"]),
     "devotional": lambda lp: [f"{lp} bhajan", f"{lp} aarti songs", f"{lp} bhakti songs"],
     "oldschool":  lambda lp: [f"90s {lp} songs", f"old {lp} songs"] + (["retro bollywood"] if lp == "hindi" else []),
@@ -1400,6 +1402,11 @@ async def pick_next(chat_id: int, candidates: List[dict], ctx: Optional[dict] = 
         if mood != "devotional" and _has_any(DEVOTIONAL_WORDS, tl):
             continue
         ch = _channel_name(r)
+        # Auto Mood must not drift into a different detected style (e.g. Rangdar -> Sad/Love).
+        # Unclassified titles can still be considered, but a known conflicting mood is rejected.
+        candidate_moods = _moods_in(f"{raw} {ch}") & set(_EMOTION_MOODS)
+        if mood and mood != "normal" and candidate_moods and mood not in candidate_moods:
+            continue
         if is_remix(raw, ch):                            # remix / DJ / lofi (title ya channel)
             continue
         art_hit = bool(artist) and _artist_hit(artist, raw, ch)
@@ -1565,7 +1572,7 @@ async def ensure_fresh(chat_id: int, song: dict, search_fn, **kw) -> Optional[di
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 STRICT_LANG = False        # Vishal ki tarah: sirf KNOWN galat language reject, anjaan pass
-_EMOTION_MOODS = ("sad", "love", "party", "devotional", "wedding", "sufi")
+_EMOTION_MOODS = ("sad", "love", "party", "rangdar", "devotional", "wedding", "sufi")
 
 
 def llm_enabled() -> bool:
