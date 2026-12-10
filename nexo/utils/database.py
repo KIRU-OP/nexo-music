@@ -248,6 +248,21 @@ async def set_autoplay(chat_id: int, mode: bool):
     )
 
 
+async def get_automood(chat_id: int) -> bool:
+    """Return the per-chat Auto Mood setting stored with autoplay preferences."""
+    data = await autoplaydb.find_one({"chat_id": chat_id}, {"mood_mode": 1})
+    return bool((data or {}).get("mood_mode", False))
+
+
+async def set_automood(chat_id: int, mode: bool) -> bool:
+    """Persist Auto Mood without changing the independent Autoplay setting."""
+    enabled = bool(mode)
+    await autoplaydb.update_one(
+        {"chat_id": chat_id}, {"$set": {"mood_mode": enabled}}, upsert=True
+    )
+    return enabled
+
+
 async def get_autodelete(chat_id: int) -> bool:
     mode = autodelete.get(chat_id)
     if mode is None:
