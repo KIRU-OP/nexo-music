@@ -1213,13 +1213,12 @@ class Call:
         except Exception as err:
             LOGGER(__name__).warning("autoplay context read failed | %s", err)
 
-        # Auto Mood overrides an old artist/topic lock for this autoplay cycle.
-        # Keep the current song's language context, but select the next track by mood.
+        # Auto Mood always preserves the seed song's language and mood/style.
+        # With Auto Play also ON, retain the original artist context as an extra lock.
         try:
             if await get_automood(chat_id):
                 ctx = dict(ctx or {})
-                # Lock the first detected mood for this Auto Mood session. A skipped
-                # or autoplayed song must not silently switch the session to another mood.
+                auto_play_enabled = await get_autoplay(chat_id)
                 mood = (
                     ctx.get("mood")
                     if ctx.get("mood_only") and ctx.get("mood")
@@ -1227,23 +1226,33 @@ class Call:
                 )
                 if mood == "normal":
                     mood = ctx.get("mood") or None
-                await set_autoplay_context_mood(chat_id, mood, mood_only=True)
+
+                # Mood-only mode: any artist is allowed, but language + mood stay fixed.
+                # Both modes: keep the original artist/core as well as language + mood.
+                artist = (
+                    ctx.get("artist") or ctx.get("core") or ctx.get("ignore") or ""
+                    if auto_play_enabled else ""
+                )
+                await set_autoplay_context_mood(
+                    chat_id, mood, mood_only=not auto_play_enabled
+                )
                 ctx.update(
                     {
                         "kind": "song",
-                        "artist": "",
-                        "core": "",
-                        "ignore": "",
+                        "artist": artist,
+                        "core": artist if auto_play_enabled else "",
+                        "ignore": artist if auto_play_enabled else "",
                         "search": "",
                         "query": "",
                         "mood": mood,
-                        "mood_only": True,
+                        "mood_only": not auto_play_enabled,
                     }
                 )
                 LOGGER(__name__).info(
-                    "Auto Mood active | chat_id=%s | mood=%s | seed=%s",
+                    "Auto Mood active | chat_id=%s | mood=%s | artist_lock=%s | seed=%s",
                     chat_id,
                     mood or "unclassified",
+                    artist or "off",
                     finished_track.get("title"),
                 )
         except Exception as err:
