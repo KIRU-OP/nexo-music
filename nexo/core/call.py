@@ -676,18 +676,20 @@ class Call:
 
         try:
             user = await app.get_users(user_id)
-            name = " ".join(
-                part for part in [user.first_name, user.last_name] if part
-            ).strip() or user.username or "Unknown User"
+            # Pyrogram's mention is an HTML tg://user link. Keep it as HTML
+            # instead of Markdown, which exposes the raw URL in the message.
+            mention = user.mention
             username = f" (@{user.username})" if user.username else ""
         except Exception:
-            name = "Unknown User"
+            mention = f'<a href="tg://user?id={int(user_id)}">Unknown User</a>'
             username = ""
 
         try:
             await app.send_message(
                 notify_chat_id,
-                f"Joined VC\nName: {name}{username}\nUser ID: <code>{user_id}</code>",
+                f"🎧 {mention}{username} joined the voice chat.\n"
+                f"🆔 User ID: <code>{int(user_id)}</code>",
+                parse_mode="html",
             )
         except (ChatWriteForbidden, Forbidden):
             LOGGER(__name__).warning(
