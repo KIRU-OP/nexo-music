@@ -1178,7 +1178,11 @@ class Call:
                 autoend[chat_id] = datetime.now() + timedelta(minutes=1)
 
     async def _enqueue_autoplay_track(self, chat_id: int, finished_track: dict) -> bool:
-        if not finished_track or not await get_autoplay(chat_id):
+        # Auto Mood is independent from the Auto Play toggle. When Auto Mood
+        # is enabled, keep the selected mood running even if Auto Play is off.
+        if not finished_track or not (
+            await get_autoplay(chat_id) or await get_automood(chat_id)
+        ):
             return False
         if not await self._allow_autoplay_for_vc_state(chat_id):
             LOGGER(__name__).info(
@@ -1393,6 +1397,7 @@ class Call:
         if (
             allow_autoplay
             and finished_track
+            and (await get_autoplay(chat_id) or await get_automood(chat_id))
             and await self._enqueue_autoplay_track(chat_id, finished_track)
         ):
             return False
