@@ -1,6 +1,8 @@
 import asyncio
 import html
+import logging
 import os
+import unicodedata
 
 from PIL import Image, ImageDraw, ImageFont
 from pyrogram import enums, filters
@@ -15,10 +17,12 @@ from pyrogram.types import (
 from nexo import app
 from nexo.mongo.welcomedb import bump, cool, is_on, set_state
 
+LOGGER = logging.getLogger(__name__)
+
 # ───────────────────────── PATHS ─────────────────────────
 BG_PATH = "nexo/assets/vivaan/welcome.png"   # 1672 x 941 premium template
 FALLBACK_PIC = "nexo/assets/upic.png"
-FONT_PATH = "nexo/assets/vivaan/Arimo.ttf"
+FONT_PATH = "nexo/assets/vivaan/Mukta-SemiBold.ttf"
 DOWNLOAD_DIR = "downloads"
 
 # ───────────────────────── BUTTONS ─────────────────────────
@@ -37,20 +41,23 @@ CAPTION_TXT = """\
 ✨ ᴡᴇ ᴀʀᴇ ɢʟᴀᴅ ᴛᴏ ʜᴀᴠᴇ ʏᴏᴜ ᴡɪᴛʜ ᴜs."""
 
 # ───────────────────────── IMAGE LAYOUT (1672 x 941) ─────────────────────────
-# Avatar sits inside the gold ring of the template.
-AVATAR_SIZE = 412
-AVATAR_POS = (1141, 232)
+AVATAR_SIZE = 236
+AVATAR_POS = (110, 366)
+WHITE = (255, 255, 255)
+GOLD = (240, 205, 125)
+SOFT = (190, 198, 220)
 
-# Each field: (text start x, baseline y, max text width).
-# The baseline sits just above the thin gold line printed in the template.
-TEXT_RIGHT_EDGE = 892
-FIELDS = {
-    "name": (372, 472),
-    "id": (312, 614),
-    "username": (422, 756),
-}
-TEXT_COLOR = (243, 230, 196)    # warm ivory, matches the gold theme
-FONT_START, FONT_MIN = 40, 22
+# Small-capital letters that unicode normalisation does not turn into plain ones.
+PLAIN = str.maketrans(
+    "ᴀʙᴄᴅᴇꜰғɢʜɪᴊᴋʟᴍɴᴏᴘǫʀꜱᴛᴜᴠᴡʏᴢ",
+    "ABCDEFFGHIJKLMNOPQRSTUVWYZ",
+)
+# Boxed letters such as 🅰 and 🅐
+PLAIN.update({
+    start + i: chr(ord("A") + i)
+    for start in (0x1F130, 0x1F150, 0x1F170)
+    for i in range(26)
+})
 
 # ───────────────────────── ANTI-SPAM SETTINGS ─────────────────────────
 JOIN_THRESHOLD = 20     # joins inside TIME_WINDOW that count as a raid
@@ -84,20 +91,45 @@ def _circle(img: Image.Image, size: int = AVATAR_SIZE) -> Image.Image:
     return img
 
 
-def _fit_text(draw: ImageDraw.ImageDraw, text: str, max_w: int) -> tuple[ImageFont.FreeTypeFont, str]:
-    """Shrink the font to fit; if still too wide at the minimum size, truncate with an ellipsis."""
-    for size in range(FONT_START, FONT_MIN - 1, -2):
+def _clean(text: str, fallback: str) -> str:
+    """Turn stylish names into plain text and drop what the font cannot draw."""
+    text = unicodedata.normalize("NFKC", (text or "").translate(PLAIN))
+    font = ImageFont.truetype(FONT_PATH, 32)
+    missing = bytes(font.getmask("\U0010fffd"))   # how the "empty box" looks
+
+    kept = []
+    for char in text:
+        if char.isspace():
+            kept.append(" ")
+            continue
+        if unicodedata.category(char)[0] == "C":   # invisible characters
+            continue
+        # Decorative marks stacked on letters (Hindi matras are kept).
+        if unicodedata.category(char) in ("Mn", "Me") and not "ऀ" <= char <= "ॿ":
+            continue
+        if bytes(font.getmask(char)) == missing:
+            continue
+        kept.append(char)
+
+    result = " ".join("".join(kept).split()).strip(" |-_•·~")
+    return result or fallback
+
+
+def _fit_text(draw: ImageDraw.ImageDraw, text: str, max_w: int, start: int, minimum: int):
+    """Shrink from `start` to `minimum`; if still too wide, cut and add an ellipsis."""
+    for size in range(start, minimum - 1, -2):
         font = ImageFont.truetype(FONT_PATH, size)
         if draw.textlength(text, font=font) <= max_w:
             return font, text
 
-    font = ImageFont.truetype(FONT_PATH, FONT_MIN)
+    font = ImageFont.truetype(FONT_PATH, minimum)
     while len(text) > 1 and draw.textlength(text + "…", font=font) > max_w:
         text = text[:-1]
-    return font, text + "…"
+    return font, text.rstrip(" |-_•·~") + "…"
 
 
-def build_pic(avatar_path: str, first_name: str, uid: int, username: str) -> str:
+def build_pic(avatar_path: str, first_name: str, uid: int, username: str,
+              chat_title: str, count: int) -> str:
     """Compose the welcome card and return the saved file path (blocking; run in a thread)."""
     card = Image.open(BG_PATH).convert("RGBA")
 
@@ -106,11 +138,17 @@ def build_pic(avatar_path: str, first_name: str, uid: int, username: str) -> str
     card.paste(avatar, AVATAR_POS, avatar)
 
     draw = ImageDraw.Draw(card)
-    values = {"name": first_name, "id": str(uid), "username": username}
-    for key, text in values.items():
-        x, y = FIELDS[key]
-        font, text = _fit_text(draw, text, TEXT_RIGHT_EDGE - x)
-        draw.text((x, y), text, fill=TEXT_COLOR, font=font, anchor="ls")
+
+    def put(x, y, text, max_w, start, minimum, color):
+        font, text = _fit_text(draw, text, max_w, start, minimum)
+        draw.text((x, y), text, fill=color, font=font, anchor="ls")
+
+    #   x    y    text                                   width  start  min
+    put(114, 318, "to " + _clean(chat_title, "our group"), 680, 46, 32, SOFT)
+    put(390, 476, _clean(first_name, "New Member"),        420, 68, 40, WHITE)
+    put(392, 544, username,                                400, 36, 24, GOLD)
+    put(108, 794, str(uid),                                320, 52, 36, WHITE)
+    put(498, 794, f"{count:,}",                            280, 52, 36, WHITE)
 
     os.makedirs(DOWNLOAD_DIR, exist_ok=True)
     path = f"{DOWNLOAD_DIR}/welcome_{uid}.png"
@@ -233,11 +271,14 @@ async def welcome(client, update: ChatMemberUpdated):
                 avatar = FALLBACK_PIC
 
         username = f"@{user.username}" if user.username else "No Username"
+        count = await client.get_chat_members_count(cid)
 
         # Pillow is blocking, so keep it off the event loop.
-        img = await asyncio.to_thread(build_pic, avatar, user.first_name or "Member", user.id, username)
+        img = await asyncio.to_thread(
+            build_pic, avatar, user.first_name or "Member", user.id, username,
+            update.chat.title, count,
+        )
 
-        count = await client.get_chat_members_count(cid)
         bot_username = await _bot_username(client)
 
         sent = await client.send_photo(
@@ -260,6 +301,7 @@ async def welcome(client, update: ChatMemberUpdated):
     except TopicClosed:
         return
     except Exception:
+        LOGGER.exception("Welcome card failed in chat %s", cid)
         # Image pipeline failed: fall back to a plain greeting.
         try:
             await client.send_message(cid, f"Welcome, {user.mention}!")
