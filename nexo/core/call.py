@@ -1223,6 +1223,7 @@ class Call:
                         "search": "",
                         "query": "",
                         "mood": mood if mood != "normal" else None,
+                        "mood_only": True,
                     }
                 )
                 LOGGER(__name__).info(
