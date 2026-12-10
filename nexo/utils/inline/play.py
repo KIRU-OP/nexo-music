@@ -68,10 +68,10 @@ def autoplay_button(chat_id, state=None):
         state = AUTOPLAY_UI.get(chat_id, False)
     if state:
         return success_button(
-            text="⟳ Auto Play: ON", callback_data=f"AutoplayToggle|{chat_id}"
+            text="⟳ Play: ON", callback_data=f"AutoplayToggle|{chat_id}"
         )
     return danger_button(
-        text="⟳ Auto Play: OFF", callback_data=f"AutoplayToggle|{chat_id}"
+        text="⟳ Play: OFF", callback_data=f"AutoplayToggle|{chat_id}"
     )
 
 
@@ -80,7 +80,7 @@ def automood_button(chat_id, state=None):
         state = AUTOMOOD_UI.get(chat_id, False)
     button = success_button if state else danger_button
     return button(
-        text=f"🎭 Auto Mood: {'ON' if state else 'OFF'}",
+        text=f"🎭 Mood: {'ON' if state else 'OFF'}",
         callback_data=f"AutoMoodToggle|{chat_id}",
     )
 
