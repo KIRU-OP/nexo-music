@@ -122,8 +122,11 @@ def _same_song(a: dict, b: dict, ignore: str = "") -> bool:
     if _title_keys is not None:
         try:
             ka, kb = _title_keys(a.get("t") or "", ignore), _title_keys(b.get("t") or "", ignore)
-            if ka and kb:
-                return _keys_match(ka, kb)
+            # A positive normalized-key match is definitive. A negative one
+            # must not stop the fallback comparison: alternate uploads often
+            # carry different title metadata for the same recording.
+            if ka and kb and _keys_match(ka, kb):
+                return True
         except Exception:
             pass
 
