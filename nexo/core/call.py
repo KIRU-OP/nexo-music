@@ -1228,7 +1228,9 @@ class Call:
                     else detect_autoplay_mood(finished_track.get("title") or "")
                 )
                 if mood == "normal":
-                    mood = ctx.get("mood") or None
+                    # "normal" is not an emotion category; do not enforce a
+                    # strict mood keyword filter for otherwise valid songs.
+                    mood = None
 
                 # Mood-only mode: any artist is allowed, but language + mood stay fixed.
                 # Both modes: keep the original artist/core as well as language + mood.
