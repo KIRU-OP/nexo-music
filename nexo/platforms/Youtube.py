@@ -1257,10 +1257,23 @@ class YouTubeAPI:
                 if lm < 0:
                     logger.info("Autoplay skip (language %s nahi): %s", seed_lang, formatted["title"])
                     continue
-                # MOOD: doosre mood ka gaana nahi (sad -> sad, romantic -> romantic)
-                if seed_mood and not art_hit and not mood_ok(seed_mood, formatted["title"], ch_name):
-                    logger.info("Autoplay skip (mood %s nahi): %s", seed_mood, formatted["title"])
-                    continue
+                # Auto Mood-only is a strict mood match: an unclassified result
+                # is not proof that it belongs to the seed mood. This prevents
+                # unrelated songs (e.g. a generic romantic track) from passing
+                # just because its title has no explicit opposite-mood keyword.
+                if seed_mood and not art_hit:
+                    mood_matches = (
+                        mood_hit(seed_mood, formatted["title"], ch_name)
+                        if mood_only
+                        else mood_ok(seed_mood, formatted["title"], ch_name)
+                    )
+                    if not mood_matches:
+                        logger.info(
+                            "Autoplay skip (mood %s mismatch/unverified): %s",
+                            seed_mood,
+                            formatted["title"],
+                        )
+                        continue
                 # pool ke andar bhi ek gaana ek hi baar (alag upload / lyrics version nahi)
                 if any(
                     _same_title(formatted["title"], t, formatted["duration_sec"], d)
