@@ -1513,23 +1513,41 @@ class Call:
     async def play(self, client, chat_id: int) -> None:
         _cancel_playback_watchdog(chat_id)
         check = db.get(chat_id)
+        if not check:
+            # A concurrent skip/end callback may already have advanced the queue.
+            # Never disconnect the assistant just because the queue changed.
+            LOGGER(__name__).info(
+                "Skip/play ignored: queue already empty | chat_id=%s", chat_id
+            )
+            return
+
         popped = None
-        loop = await get_loop(chat_id)
         try:
+            loop = await get_loop(chat_id)
             if loop == 0:
                 popped = check.pop(0)
             else:
-                loop = loop - 1
-                await set_loop(chat_id, loop)
-            await auto_clean(popped)
-            if await self._stop_if_queue_empty(client, chat_id, popped):
-                return
-        except:
+                await set_loop(chat_id, loop - 1)
+        except Exception as err:
+            # Queue races and database errors must not turn a normal Skip into
+            # a VC leave. Keep the assistant connected and preserve the queue.
+            LOGGER(__name__).warning(
+                "Skip transition failed without leaving VC | chat_id=%s | %s",
+                chat_id,
+                err,
+            )
+            return
+
+        if popped:
             try:
-                await _clear_(chat_id)
-                return await client.leave_call(chat_id)
-            except:
-                return
+                await auto_clean(popped)
+            except Exception as err:
+                LOGGER(__name__).warning(
+                    "Skipped track cleanup failed | chat_id=%s | %s", chat_id, err
+                )
+
+        if await self._stop_if_queue_empty(client, chat_id, popped):
+            return
         while True:
             check = db.get(chat_id)
             if not check:
