@@ -164,7 +164,7 @@ def dynamic_media_stream(path: str, video: bool = False, ffmpeg_params: str = No
     stream = MediaStream(
         audio_path=path,
         media_path=path,
-        audio_parameters=AudioQuality.MEDIUM if video else AudioQuality.STUDIO,
+        audio_parameters=AudioQuality.MEDIUM if video else AudioQuality.HIGH,
         video_parameters=VideoQuality.HD_720p if video else VideoQuality.SD_360p,
         video_flags=(MediaStream.Flags.AUTO_DETECT if video else MediaStream.Flags.IGNORE),
         ffmpeg_parameters=ffmpeg_params,
