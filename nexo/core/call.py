@@ -1109,7 +1109,40 @@ class Call:
             )
             communicate_task = asyncio.create_task(proc.communicate())
             try:
-                await asyncio.shield(communicate_task)
+                await asyncio.wait_for(
+                    asyncio.shield(communicate_task),
+                    timeout=300,
+                )
+                if proc.returncode:
+                    raise AssistantErr(
+                        f"FFmpeg speed conversion failed (exit code {proc.returncode})."
+                    )
+            except asyncio.TimeoutError as exc:
+                if proc.returncode is None:
+                    try:
+                        proc.terminate()
+                    except ProcessLookupError:
+                        pass
+                try:
+                    await asyncio.wait_for(
+                        asyncio.shield(communicate_task),
+                        timeout=3,
+                    )
+                except asyncio.TimeoutError:
+                    if proc.returncode is None:
+                        try:
+                            proc.kill()
+                        except ProcessLookupError:
+                            pass
+                    await asyncio.wait_for(
+                        asyncio.shield(communicate_task),
+                        timeout=3,
+                    )
+                if os.path.exists(out):
+                    os.remove(out)
+                raise AssistantErr(
+                    "FFmpeg speed conversion timed out after 300 seconds."
+                ) from exc
             except BaseException:
                 if proc.returncode is None:
                     try:
@@ -1127,13 +1160,13 @@ class Call:
                             proc.kill()
                         except ProcessLookupError:
                             pass
-                    await asyncio.shield(communicate_task)
+                    await asyncio.wait_for(
+                        asyncio.shield(communicate_task),
+                        timeout=3,
+                    )
+                if os.path.exists(out):
+                    os.remove(out)
                 raise
-
-            if proc.returncode:
-                raise AssistantErr(
-                    f"FFmpeg speed conversion failed (exit code {proc.returncode})."
-                )
 
         dur = int(await asyncio.get_event_loop().run_in_executor(None, check_duration, out))
         played, con_seconds = speed_converter(playing[0]["played"], speed)
