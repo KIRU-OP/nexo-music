@@ -5,7 +5,7 @@ import config
 from nexo import YouTube, app
 from nexo.core.call import JARVIS
 from nexo.misc import db
-from nexo.utils.database import get_loop
+from nexo.utils.database import get_loop, group_assistant
 from nexo.utils.decorators import AdminRightsCheck
 from nexo.utils.inline import close_markup, stream_markup
 from nexo.utils.stream.autoclear import auto_clean
@@ -22,6 +22,15 @@ from config import BANNED_USERS
 )
 @AdminRightsCheck
 async def skip(cli, message: Message, _, chat_id):
+    # Use the shared queue transition for a plain /skip. It handles the final
+    # queue item through _stop_if_queue_empty(), so Auto Play and Auto Mood can
+    # enqueue the next track instead of the command stopping the voice chat.
+    if len(message.command) == 1:
+        if not db.get(chat_id):
+            return await message.reply_text(_["queue_2"])
+        assistant = await group_assistant(JARVIS, chat_id)
+        await JARVIS.play(assistant, chat_id)
+        return await message.reply_text("⏭️ Skipped the current track.")
     if not len(message.command) < 2:
         loop = await get_loop(chat_id)
         if loop != 0:
