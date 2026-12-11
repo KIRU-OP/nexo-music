@@ -1102,11 +1102,38 @@ class Call:
             ]
             proc = await asyncio.create_subprocess_exec(
                 *args,
-                stdin=asyncio.subprocess.PIPE,
+                stdin=asyncio.subprocess.DEVNULL,
+                stdout=asyncio.subprocess.DEVNULL,
                 stderr=asyncio.subprocess.PIPE,
                 env=build_subprocess_env(),
             )
-            await proc.communicate()
+            communicate_task = asyncio.create_task(proc.communicate())
+            try:
+                await asyncio.shield(communicate_task)
+            except BaseException:
+                if proc.returncode is None:
+                    try:
+                        proc.terminate()
+                    except ProcessLookupError:
+                        pass
+                try:
+                    await asyncio.wait_for(
+                        asyncio.shield(communicate_task),
+                        timeout=3,
+                    )
+                except asyncio.TimeoutError:
+                    if proc.returncode is None:
+                        try:
+                            proc.kill()
+                        except ProcessLookupError:
+                            pass
+                    await asyncio.shield(communicate_task)
+                raise
+
+            if proc.returncode:
+                raise AssistantErr(
+                    f"FFmpeg speed conversion failed (exit code {proc.returncode})."
+                )
 
         dur = int(await asyncio.get_event_loop().run_in_executor(None, check_duration, out))
         played, con_seconds = speed_converter(playing[0]["played"], speed)
