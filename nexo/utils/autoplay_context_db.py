@@ -1410,8 +1410,8 @@ async def pick_next(chat_id: int, candidates: List[dict], ctx: Optional[dict] = 
         # Auto Mood is a hard lock: search-query wording is NOT proof of a
         # candidate's mood. Only accept a song whose own title/channel identifies
         # the active mood; this prevents unrelated tracks returned by broad searches.
-        candidate_moods = _moods_in(f"{raw} {ch}") & set(_EMOTION_MOODS)
-        if mood and mood != "normal" and mood in _EMOTION_MOODS:
+        candidate_moods = _moods_in(f"{raw} {ch}")
+        if mood and mood != "normal" and mood in MOOD_DB:
             if mood not in candidate_moods:
                 continue
         if is_remix(raw, ch):                            # remix / DJ / lofi (title ya channel)
