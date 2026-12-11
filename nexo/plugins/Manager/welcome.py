@@ -4,7 +4,7 @@ import logging
 import os
 import unicodedata
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps
 from pyrogram import enums, filters
 from pyrogram.errors import TopicClosed
 from pyrogram.types import (
@@ -20,8 +20,7 @@ from nexo.mongo.welcomedb import bump, cool, is_on, set_state
 LOGGER = logging.getLogger(__name__)
 
 # ───────────────────────── PATHS ─────────────────────────
-BG_PATH = "nexo/assets/vivaan/welcome.png"   # 1672 x 941 premium template
-FALLBACK_PIC = "nexo/assets/upic.png"
+BG_PATH = "nexo/assets/vivaan/welcome.png"   # 1672 x 941 transparent overlay
 FONT_PATH = "nexo/assets/vivaan/Mukta-SemiBold.ttf"
 DOWNLOAD_DIR = "downloads"
 
@@ -41,8 +40,9 @@ CAPTION_TXT = """\
 ✨ ᴡᴇ ᴀʀᴇ ɢʟᴀᴅ ᴛᴏ ʜᴀᴠᴇ ʏᴏᴜ ᴡɪᴛʜ ᴜs."""
 
 # ───────────────────────── IMAGE LAYOUT (1672 x 941) ─────────────────────────
-AVATAR_SIZE = 236
-AVATAR_POS = (110, 366)
+CARD_SIZE = (1672, 941)
+DP_SIZE = 960                      # big DP on the right side
+DP_POS = (CARD_SIZE[0] - DP_SIZE, -10)
 WHITE = (255, 255, 255)
 GOLD = (240, 205, 125)
 SOFT = (190, 198, 220)
@@ -74,21 +74,6 @@ def _cooldown_minutes(burst: int, threshold: int = JOIN_THRESHOLD, base: int = C
     if burst < threshold:
         return 0
     return min(60, base + (burst - threshold) * 2)
-
-
-def _circle(img: Image.Image, size: int = AVATAR_SIZE) -> Image.Image:
-    """Centre-crop to a square, resize and clip to a circle (no distortion)."""
-    img = img.convert("RGBA")
-    side = min(img.size)
-    left, top = (img.width - side) // 2, (img.height - side) // 2
-    img = img.crop((left, top, left + side, top + side)).resize((size, size), Image.LANCZOS)
-
-    # Supersampled mask gives a smooth, anti-aliased edge.
-    scale = 4
-    mask = Image.new("L", (size * scale, size * scale), 0)
-    ImageDraw.Draw(mask).ellipse((0, 0, size * scale - 1, size * scale - 1), fill=255)
-    img.putalpha(mask.resize((size, size), Image.LANCZOS))
-    return img
 
 
 def _clean(text: str, fallback: str) -> str:
@@ -128,14 +113,56 @@ def _fit_text(draw: ImageDraw.ImageDraw, text: str, max_w: int, start: int, mini
     return font, text.rstrip(" |-_•·~") + "…"
 
 
-def build_pic(avatar_path: str, first_name: str, uid: int, username: str,
+def _letter_picture(name: str) -> Image.Image:
+    """Stand-in picture with the first letter of the name, for members without a DP."""
+    img = Image.new("RGBA", (DP_SIZE, DP_SIZE), (38, 56, 110, 255))
+    letter = _clean(name, "?")[0].upper()
+    font = ImageFont.truetype(FONT_PATH, DP_SIZE // 2)
+    ImageDraw.Draw(img).text((DP_SIZE * 0.6, DP_SIZE / 2), letter, fill=GOLD, font=font, anchor="mm")
+    return img
+
+
+def _background(dp: Image.Image) -> Image.Image:
+    """Blurred DP across the whole card, sharp DP on the right with a soft left edge."""
+    back = ImageOps.fit(dp.convert("RGB"), CARD_SIZE, Image.LANCZOS)
+    back = back.filter(ImageFilter.GaussianBlur(45))
+    back = ImageEnhance.Brightness(back).enhance(0.5).convert("RGBA")
+
+    front = ImageOps.fit(dp.convert("RGBA"), (DP_SIZE, DP_SIZE), Image.LANCZOS)
+    fade = 360
+    mask = Image.new("L", (DP_SIZE, DP_SIZE), 255)
+    mask.paste(Image.linear_gradient("L").rotate(90).resize((fade, DP_SIZE)), (0, 0))
+    back.paste(front, DP_POS, mask)
+    return back
+
+
+async def _download_dp(client, user) -> str | None:
+    """Download the member's own profile photo; None if hidden or not set."""
+    target = f"{DOWNLOAD_DIR}/pp_{user.id}.jpg"
+    try:
+        file_id = user.photo.big_file_id if user.photo else None
+        if not file_id:
+            # The join update often comes without the photo, so ask Telegram for it.
+            async for photo in client.get_chat_photos(user.id, limit=1):
+                file_id = photo.file_id
+        if file_id:
+            return await client.download_media(file_id, file_name=target)
+    except Exception:
+        LOGGER.exception("Could not download DP of user %s", user.id)
+    return None
+
+
+def build_pic(avatar_path: str | None, first_name: str, uid: int, username: str,
               chat_title: str, count: int) -> str:
     """Compose the welcome card and return the saved file path (blocking; run in a thread)."""
-    card = Image.open(BG_PATH).convert("RGBA")
+    if avatar_path:
+        with Image.open(avatar_path) as src:
+            card = _background(src)
+    else:
+        card = _background(_letter_picture(first_name))
 
-    with Image.open(avatar_path) as src:
-        avatar = _circle(src)
-    card.paste(avatar, AVATAR_POS, avatar)
+    with Image.open(BG_PATH) as overlay:
+        card.alpha_composite(overlay.convert("RGBA"))
 
     draw = ImageDraw.Draw(card)
 
@@ -145,8 +172,8 @@ def build_pic(avatar_path: str, first_name: str, uid: int, username: str,
 
     #   x    y    text                                   width  start  min
     put(114, 318, "to " + _clean(chat_title, "our group"), 680, 46, 32, SOFT)
-    put(390, 476, _clean(first_name, "New Member"),        420, 68, 40, WHITE)
-    put(392, 544, username,                                400, 36, 24, GOLD)
+    put(110, 476, _clean(first_name, "New Member"),        640, 84, 44, WHITE)
+    put(112, 552, username,                                620, 40, 26, GOLD)
     put(108, 794, str(uid),                                320, 52, 36, WHITE)
     put(498, 794, f"{count:,}",                            280, 52, 36, WHITE)
 
@@ -260,15 +287,7 @@ async def welcome(client, update: ChatMemberUpdated):
     user = new.user
     avatar = img = None
     try:
-        # Profile photo with a safe fallback if missing or the download fails.
-        avatar = FALLBACK_PIC
-        if user.photo:
-            try:
-                avatar = await client.download_media(
-                    user.photo.big_file_id, file_name=f"{DOWNLOAD_DIR}/pp_{user.id}.png"
-                ) or FALLBACK_PIC
-            except Exception:
-                avatar = FALLBACK_PIC
+        avatar = await _download_dp(client, user)
 
         username = f"@{user.username}" if user.username else "No Username"
         count = await client.get_chat_members_count(cid)
