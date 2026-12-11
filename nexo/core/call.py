@@ -1417,6 +1417,39 @@ class Call:
         ):
             return False
 
+        # No verified mood match is not a reason to remove the assistant from
+        # the voice chat. Keep Auto Mood enabled and leave playback idle so a
+        # later manual request can start without requiring the assistant to rejoin.
+        if allow_autoplay and finished_track and await get_automood(chat_id):
+            _cancel_playback_watchdog(chat_id)
+            await remove_active_video_chat(chat_id)
+            await remove_active_chat(chat_id)
+            await music_off(chat_id)
+            self._active_stream_specs.pop(chat_id, None)
+            self._stream_generations.pop(chat_id, None)
+            original_chat_id = (
+                finished_track.get("chat_id", chat_id)
+                if isinstance(finished_track, dict)
+                else chat_id
+            )
+            try:
+                await app.send_message(
+                    original_chat_id,
+                    "🎵 Auto Mood: Is mood ka matching song nahi mila. "
+                    "Assistant VC mein connected rahega; koi random song nahi bajaya gaya.",
+                )
+            except Exception as err:
+                LOGGER(__name__).debug(
+                    "Unable to send Auto Mood no-match notice | chat_id=%s | %s",
+                    chat_id,
+                    err,
+                )
+            LOGGER(__name__).info(
+                "Auto Mood found no verified match; keeping assistant in VC | chat_id=%s",
+                chat_id,
+            )
+            return True
+
         await _clear_(chat_id)
         if chat_id in self.active_calls:
             try:
