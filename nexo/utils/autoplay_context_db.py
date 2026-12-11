@@ -129,7 +129,7 @@ MOOD_DB = {
     "sad":        ["sad", "broken", "heart", "bewafa", "alone", "cry", "dard", "tanha", "rula", "sad song"],
     "love":       ["love", "romantic", "ishq", "pyaar", "mohabbat", "love song", "romantic song", "pyar", "ishq wala"],
     "party":      ["party", "dj", "dance", "club", "bhangra", "party song", "dj song", "dance song", "masala"],
-    "rangdar":    ["rangdar", "rangdari", "rangdaar", "dabang", "dabangg", "dabangi", "bhaukal", "raub", "dabdaba", "attitude song", "desi attitude"],
+    "rangdar":    ["rangdar", "rangdari", "rangdaar", "dabang", "dabangg", "dabangi", "bhaukal", "raub", "dabdaba", "attitude song", "desi attitude", "goli", "bandook", "rifle", "pistol", "katta", "bullet", "gun", "firing", "fire", "shoot"],
     "wedding":    ["wedding", "shaadi", "marriage", "dulhan", "mehendi", "sangeet"],
     "devotional": ["devotional", "bhajan", "aarti", "mantra", "shiva", "krishna", "ram", "ganesha", "hanuman"],
     "oldschool":  ["old", "classic", "90s", "80s", "kishore", "lata", "rafi", "old song", "retro", "purana"],
@@ -1265,7 +1265,7 @@ def _clean_queries(queries: List[str]) -> List[str]:
 _YEARS = list(range(2005, 2027))
 
 
-def build_artist_queries(artist: str, lang: str = "") -> List[str]:
+def build_artist_queries(artist: str, lang: str = "", mood: str = "normal") -> List[str]:
     """Sirf us artist ke gaane -- koi dusra artist / language nahi.
     Bahut saare alag-alag queries (purane gaane, saal-wise, mood-wise) taaki artist ka
     POORA catalogue mile, sirf top hits nahi."""
@@ -1281,9 +1281,14 @@ def build_artist_queries(artist: str, lang: str = "") -> List[str]:
         f"{a} old songs", f"{a} purane gane", f"{a} old hit songs",
         f"{a} superhit old songs", f"{a} evergreen songs", f"{a} classic hits",
         f"{a} full video song", f"{a} film songs", f"{a} duet songs",
-        f"{a} romantic songs", f"{a} love songs",
-        f"{a} dance songs", f"{a} masti songs", f"{a} shaadi songs",
     ]
+    # Mood lock active ho to artist ke generic romantic/dance queries mat chalao.
+    # Sirf isi artist + selected mood ke targeted queries use karo.
+    if mood in _MOOD_QUERIES:
+        qs += [f"{a} {q}" for q in _MOOD_QUERIES[mood](lang or "hindi")]
+    else:
+        qs += [f"{a} romantic songs", f"{a} love songs",
+               f"{a} dance songs", f"{a} masti songs", f"{a} shaadi songs"]
     qs += [f"{a} {y} song" for y in _YEARS]          # saal-wise: har daur ke gaane
     if lang:
         qs += [f"{a} {lang} official hits", f"{a} {lang} songs", f"{a} {lang} old songs"]
@@ -1319,7 +1324,7 @@ def build_smart_queries(title, artist, movie, lang, mood, recent_artists_list=No
     """Artist ho to PEHLE sirf uske queries aate hain (artist-lock).  Phir usi language ke
     similar artists / mood / language-wide queries -- hamesha SEED KI LANGUAGE mein."""
     # NOTE: gaane ke apne title se query NAHI banti -- wahi gaana / cover wapas aata tha.
-    queries: List[str] = build_artist_queries(artist, lang)
+    queries: List[str] = build_artist_queries(artist, lang, mood)
 
     if artist:
         for sim in similar_artists(artist):
@@ -1405,8 +1410,14 @@ async def pick_next(chat_id: int, candidates: List[dict], ctx: Optional[dict] = 
         # Auto Mood must not drift into a different detected style (e.g. Rangdar -> Sad/Love).
         # Unclassified titles can still be considered, but a known conflicting mood is rejected.
         candidate_moods = _moods_in(f"{raw} {ch}") & set(_EMOTION_MOODS)
-        if mood and mood != "normal" and candidate_moods and mood not in candidate_moods:
-            continue
+        query_moods = _moods_in(r.get("_autoplay_query") or "") & set(_EMOTION_MOODS)
+        if mood and mood != "normal":
+            # Mood must be supported by the song metadata OR the exact mood-targeted search.
+            # Unknown candidates from generic artist queries must not leak into another mood.
+            if candidate_moods and mood not in candidate_moods:
+                continue
+            if not candidate_moods and mood not in query_moods:
+                continue
         if is_remix(raw, ch):                            # remix / DJ / lofi (title ya channel)
             continue
         art_hit = bool(artist) and _artist_hit(artist, raw, ch)
@@ -1521,7 +1532,7 @@ async def next_autoplay_song(
             ctx.get("title") or ctx.get("query") or "latest hindi song",
             artist, ctx.get("movie", ""), lang, ctx.get("mood", "normal"),
         )
-        art_set = set(build_artist_queries(artist, lang))
+        art_set = set(build_artist_queries(artist, lang, ctx.get("mood", "normal")))
         head = [q for q in all_q if q in art_set]       # sirf artist ke queries
         tail = [q for q in all_q if q not in art_set]   # fallback (similar artist / lang)
         # Rotation: jo queries abhi nahi chali wo pehle -> har baar catalogue ka naya hissa
@@ -1542,7 +1553,12 @@ async def next_autoplay_song(
             pool: List[dict] = []
             for q in queries[i:i + batch]:
                 try:
-                    pool += (await search_fn(q) or [])[:limit]
+                    results = (await search_fn(q) or [])[:limit]
+                    for item in results:
+                        if isinstance(item, dict):
+                            tagged = dict(item)
+                            tagged["_autoplay_query"] = q
+                            pool.append(tagged)
                 except Exception as err:
                     LOGGER.warning("autoplay search failed (%r): %s", q, err)
                 await asyncio.sleep(0.15)
