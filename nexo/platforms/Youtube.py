@@ -1261,7 +1261,7 @@ class YouTubeAPI:
                 # is not proof that it belongs to the seed mood. This prevents
                 # unrelated songs (e.g. a generic romantic track) from passing
                 # just because its title has no explicit opposite-mood keyword.
-                if seed_mood and not art_hit:
+                if seed_mood and seed_mood != "normal" and not art_hit:
                     mood_matches = (
                         mood_hit(seed_mood, formatted["title"], ch_name)
                         if mood_only
@@ -1286,7 +1286,7 @@ class YouTubeAPI:
                 formatted["_ch"] = ch_name
                 formatted["_tier"] = (
                     0 if (seed_lang and lm == 1) else 1,
-                    0 if (seed_mood and mood_hit(seed_mood, formatted["title"], ch_name)) else 1,
+                    0 if (seed_mood and seed_mood != "normal" and mood_hit(seed_mood, formatted["title"], ch_name)) else 1,
                 )
                 # Language pakki nahi pehchani gayi (Hindi/English Roman title ho sakta hai):
                 # non-Hindi seed par bina verify ke nahi -> alag rakho, Claude se verify hoga
