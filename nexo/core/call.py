@@ -26,7 +26,7 @@ from pyrogram.raw.functions.messages import GetFullChat
 from pyrogram.raw.types import PeerUser, UpdateGroupCallParticipants
 from pyrogram.types import InlineKeyboardMarkup
 from pytgcalls import PyTgCalls
-from pytgcalls.exceptions import NoActiveGroupCall
+from pytgcalls.exceptions import NoActiveGroupCall, NotInCallError
 from pytgcalls.types import (
     AudioQuality,
     ChatUpdate,
@@ -987,7 +987,16 @@ class Call:
     @capture_internal_err
     async def pause_stream(self, chat_id: int) -> None:
         assistant = await group_assistant(self, chat_id)
-        await assistant.pause(chat_id)
+        try:
+            await assistant.pause(chat_id)
+        except NotInCallError:
+            # The voice call may have ended before a stale pause callback arrived.
+            # Ignore that callback without masking unrelated playback errors.
+            LOGGER(__name__).debug(
+                "Pause ignored: assistant is not in call | chat_id=%s",
+                chat_id,
+            )
+            return
         _cancel_playback_watchdog(chat_id)
 
     @capture_internal_err
