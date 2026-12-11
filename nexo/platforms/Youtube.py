@@ -1257,17 +1257,11 @@ class YouTubeAPI:
                 if lm < 0:
                     logger.info("Autoplay skip (language %s nahi): %s", seed_lang, formatted["title"])
                     continue
-                # Auto Mood-only is a strict mood match: an unclassified result
-                # is not proof that it belongs to the seed mood. This prevents
-                # unrelated songs (e.g. a generic romantic track) from passing
-                # just because its title has no explicit opposite-mood keyword.
-                if seed_mood and seed_mood != "normal" and not art_hit:
-                    mood_matches = (
-                        mood_hit(seed_mood, formatted["title"], ch_name)
-                        if mood_only
-                        else mood_ok(seed_mood, formatted["title"], ch_name)
-                    )
-                    if not mood_matches:
+                # Auto Mood is a hard lock in both mood-only and combined
+                # Auto Play + Auto Mood modes. Artist attribution must not
+                # bypass the selected mood.
+                if seed_mood and seed_mood != "normal":
+                    if not mood_hit(seed_mood, formatted["title"], ch_name):
                         logger.info(
                             "Autoplay skip (mood %s mismatch/unverified): %s",
                             seed_mood,
