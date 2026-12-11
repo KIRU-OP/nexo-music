@@ -1407,22 +1407,24 @@ async def pick_next(chat_id: int, candidates: List[dict], ctx: Optional[dict] = 
         if mood != "devotional" and _has_any(DEVOTIONAL_WORDS, tl):
             continue
         ch = _channel_name(r)
-        # Auto Mood must not drift into a different detected style (e.g. Rangdar -> Sad/Love).
-        # Unclassified titles can still be considered, but a known conflicting mood is rejected.
+        # Auto Mood is a hard lock: search-query wording is NOT proof of a
+        # candidate's mood. Only accept a song whose own title/channel identifies
+        # the active mood; this prevents unrelated tracks returned by broad searches.
         candidate_moods = _moods_in(f"{raw} {ch}") & set(_EMOTION_MOODS)
-        query_moods = _moods_in(r.get("_autoplay_query") or "") & set(_EMOTION_MOODS)
-        if mood and mood != "normal":
-            # Mood must be supported by the song metadata OR the exact mood-targeted search.
-            # Unknown candidates from generic artist queries must not leak into another mood.
-            if candidate_moods and mood not in candidate_moods:
-                continue
-            if not candidate_moods and mood not in query_moods:
+        if mood and mood != "normal" and mood in _EMOTION_MOODS:
+            if mood not in candidate_moods:
                 continue
         if is_remix(raw, ch):                            # remix / DJ / lofi (title ya channel)
             continue
         art_hit = bool(artist) and _artist_hit(artist, raw, ch)
-        if artist and strict_artist and not art_hit:     # artist-lock: dusre artist ka gaana nahi
+        # Search provider results sometimes omit the singer from title/channel.
+        # In strict artist mode, the result may still be attributed to the artist
+        # only when it came from that artist's own query (never a similar-artist query).
+        source_query = r.get("_autoplay_query") or ""
+        artist_query_hit = bool(artist) and _has_any([_norm(artist)], source_query)
+        if artist and strict_artist and not (art_hit or artist_query_hit):
             continue
+        art_hit = art_hit or artist_query_hit
         hint = _lang_hint(raw, ch)
         # artist ka apna gaana ho to language filter mat lagao
         if not art_hit:
