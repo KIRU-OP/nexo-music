@@ -31,6 +31,7 @@ _last_alert = {}
 _started_at = time.monotonic()
 _previous_net = None
 _monitor_task = None
+_active_chats = set()
 
 
 def _mbps(byte_delta, elapsed):
@@ -65,7 +66,7 @@ async def _monitor_loop():
         INTERVAL_SECONDS, RX_ALERT_MBPS, TX_ALERT_MBPS,
     )
 
-    while True:
+    while _active_chats:
         await asyncio.sleep(INTERVAL_SECONDS)
         now = time.monotonic()
         elapsed = max(0.001, now - previous_time)
@@ -107,13 +108,23 @@ async def _monitor_loop():
         except Exception:
             LOGGER.exception("VoiceGuard monitoring cycle failed; monitor will continue.")
 
+    _monitor_task = None
+    LOGGER.info("VoiceGuard idle: no active music streams.")
 
-def _ensure_monitor():
+
+def start_monitor(chat_id):
+    """Enable lightweight monitoring only while a NEXO stream is playing."""
     global _monitor_task
+    _active_chats.add(int(chat_id))
     if _monitor_task is None or _monitor_task.done():
         _monitor_task = asyncio.create_task(
             _monitor_loop(), name="nexo-voiceguard-monitor"
         )
+
+
+def stop_monitor(chat_id):
+    """Release a chat from monitoring when playback pauses or stops."""
+    _active_chats.discard(int(chat_id))
 
 
 def _status_text():
@@ -121,9 +132,11 @@ def _status_text():
     net = psutil.net_io_counters()
     cpu = psutil.cpu_percent(interval=None)
     ram = psutil.virtual_memory().percent
+    active = bool(_active_chats) and _monitor_task is not None and not _monitor_task.done()
     return (
         "🛡 <b>NEXO VoiceGuard</b>\n"
-        "<b>Status:</b> 🟢 ALWAYS ON\n"
+        f"<b>Status:</b> {'🟢 ACTIVE (music playing)' if active else '⚪ IDLE (no music playing)'}\n"
+        f"<b>Monitored chats:</b> {len(_active_chats)}\n"
         f"<b>Monitor uptime:</b> {uptime}s\n"
         f"<b>CPU:</b> {cpu:.1f}% | <b>RAM:</b> {ram:.1f}%\n"
         f"<b>Network received:</b> {net.bytes_recv / (1024 ** 2):.1f} MiB\n"
@@ -136,18 +149,13 @@ def _status_text():
 
 @app.on_message(filters.command(["voiceguard", "vcstats"]) & ~config.BANNED_USERS)
 async def voiceguard_status(client, message: Message):
-    _ensure_monitor()
     await message.reply_text(_status_text())
 
 
 @app.on_message(filters.command(["vclogs"]) & filters.user(config.OWNER_ID))
 async def voiceguard_logs(client, message: Message):
-    _ensure_monitor()
     if not _events:
         return await message.reply_text("🛡 VoiceGuard: no network/resource anomalies recorded.")
     body = "\n".join(f"• {item}" for item in list(_events)[:10])
     await message.reply_text("🛡 <b>Recent VoiceGuard events</b>\n\n" + body)
 
-
-# Plugin loading happens inside NEXO's running asyncio startup sequence.
-_ensure_monitor()
