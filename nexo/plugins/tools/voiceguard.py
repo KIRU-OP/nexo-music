@@ -58,16 +58,18 @@ async def _notify_admins(message):
 
 
 async def _monitor_loop():
-    global _previous_net
+    global _previous_net, _monitor_task
     _previous_net = psutil.net_io_counters()
     previous_time = time.monotonic()
     LOGGER.info(
-        "VoiceGuard always-on monitor started (interval=%ss, RX threshold=%.1f Mbps, TX threshold=%.1f Mbps).",
+        "VoiceGuard playback monitor started (interval=%ss, RX threshold=%.1f Mbps, TX threshold=%.1f Mbps).",
         INTERVAL_SECONDS, RX_ALERT_MBPS, TX_ALERT_MBPS,
     )
 
     while _active_chats:
         await asyncio.sleep(INTERVAL_SECONDS)
+        if not _active_chats:
+            break
         now = time.monotonic()
         elapsed = max(0.001, now - previous_time)
         previous_time = now
