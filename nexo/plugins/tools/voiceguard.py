@@ -157,10 +157,6 @@ async def _monitor_loop():
             tcp_overflows = kernel_delta.get("tcp_listen_overflows", 0)
             tcp_drops = kernel_delta.get("tcp_listen_drops", 0)
             softnet_drops = kernel_delta.get("softnet_dropped", 0)
-            kernel_pressure = any((
-                udp_errors, udp_buffer_errors, tcp_overflows, tcp_drops, softnet_drops
-            ))
-
             if is_packet_flood(rx_pps, RX_ALERT_PPS, kernel_delta):
                 conditions.append("Possible inbound packet-flood pressure: high packet rate plus kernel drops/errors")
             if udp_errors or udp_buffer_errors:
