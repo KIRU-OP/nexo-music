@@ -90,6 +90,9 @@ BOT_COMMANDS = [
     BotCommand("decrypt", "PM-only one-time decrypt"),
     BotCommand("settings", "Open group settings"),
     BotCommand("ping", "Check bot status"),
+    BotCommand("voiceguard", "Show always-on network protection status"),
+    BotCommand("vcstats", "Show voice chat network health"),
+    BotCommand("vclogs", "Show recent VoiceGuard alerts (owner only)"),
 ]
 
 
