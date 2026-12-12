@@ -18,7 +18,9 @@ from pyrogram.types import Message
 
 import config
 from nexo import app
-from nexo.utils.voiceguard_metrics import (\n    PlaybackMonitorState, counter_deltas, is_packet_flood, read_kernel_counters,\n)
+from nexo.utils.voiceguard_metrics import (
+    PlaybackMonitorState, counter_deltas, is_packet_flood, read_kernel_counters,
+)
 
 LOGGER = logging.getLogger(__name__)
 
@@ -231,7 +233,7 @@ def _status_text():
     return (
         "🛡 <b>NEXO VoiceGuard</b>\n"
         f"<b>Status:</b> {'🟢 ACTIVE (music playing)' if active else '⚪ IDLE (no music playing)'}\n"
-        f"<b>Monitored chats:</b> {len(_active_chats)}\n"
+        f"<b>Monitored chats:</b> {_playback_state.count}\n"
         f"<b>Monitor uptime:</b> {uptime}s\n"
         f"<b>CPU:</b> {cpu:.1f}% | <b>RAM:</b> {ram:.1f}%\n"
         f"<b>Network received:</b> {received / (1024 ** 2):.1f} MiB\n"
