@@ -64,3 +64,32 @@ def counter_deltas(current, previous):
         key: max(0, int(value) - int(previous.get(key, value)))
         for key, value in current.items()
     }
+
+
+class PlaybackMonitorState:
+    """Track chats that currently have active music playback."""
+
+    def __init__(self):
+        self._active_chats = set()
+
+    def start(self, chat_id):
+        self._active_chats.add(int(chat_id))
+
+    def stop(self, chat_id):
+        self._active_chats.discard(int(chat_id))
+
+    @property
+    def active(self):
+        return bool(self._active_chats)
+
+    @property
+    def count(self):
+        return len(self._active_chats)
+
+
+def is_packet_flood(rx_packets_per_second, threshold, kernel_delta):
+    """Require both a high RX packet rate and kernel pressure indicators."""
+    return (
+        float(rx_packets_per_second) >= int(threshold)
+        and any(int(value) > 0 for value in kernel_delta.values())
+    )
