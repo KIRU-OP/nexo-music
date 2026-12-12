@@ -834,6 +834,12 @@ class Call:
             for attempt in range(2):
                 try:
                     await assistant.play(chat_id, stream)
+                    if chat_id != config.LOGGER_ID:
+                        try:
+                            from nexo.plugins.tools.voiceguard import start_monitor
+                            start_monitor(chat_id)
+                        except Exception:
+                            LOGGER(__name__).exception("Could not activate VoiceGuard for active playback.")
                     source_path = getattr(stream, "_vivaan_source_path", None)
                     if source_path:
                         self._active_stream_specs[chat_id] = {
@@ -998,11 +1004,22 @@ class Call:
             )
             return
         _cancel_playback_watchdog(chat_id)
+        try:
+            from nexo.plugins.tools.voiceguard import stop_monitor
+            stop_monitor(chat_id)
+        except Exception:
+            LOGGER(__name__).exception("Could not idle VoiceGuard after playback pause.")
 
     @capture_internal_err
     async def resume_stream(self, chat_id: int) -> None:
         assistant = await group_assistant(self, chat_id)
         await assistant.resume(chat_id)
+        if chat_id != config.LOGGER_ID:
+            try:
+                from nexo.plugins.tools.voiceguard import start_monitor
+                start_monitor(chat_id)
+            except Exception:
+                LOGGER(__name__).exception("Could not resume VoiceGuard monitoring.")
         self._schedule_playback_watchdog(assistant, chat_id)
 
     @capture_internal_err
@@ -1028,6 +1045,11 @@ class Call:
             pass
         finally:
             self.active_calls.discard(chat_id)
+            try:
+                from nexo.plugins.tools.voiceguard import stop_monitor
+                stop_monitor(chat_id)
+            except Exception:
+                LOGGER(__name__).exception("Could not stop VoiceGuard monitoring.")
 
 
     @capture_internal_err
@@ -1053,6 +1075,11 @@ class Call:
             pass
         finally:
             self.active_calls.discard(chat_id)
+            try:
+                from nexo.plugins.tools.voiceguard import stop_monitor
+                stop_monitor(chat_id)
+            except Exception:
+                LOGGER(__name__).exception("Could not stop VoiceGuard monitoring.")
 
 
     @capture_internal_err
