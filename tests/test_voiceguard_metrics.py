@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from nexo.utils.voiceguard_metrics import counter_deltas, read_kernel_counters
+from nexo.utils.voiceguard_metrics import (\n    PlaybackMonitorState, counter_deltas, is_packet_flood, read_kernel_counters,\n)
 
 
 class VoiceGuardMetricsTests(unittest.TestCase):
@@ -37,6 +37,25 @@ class VoiceGuardMetricsTests(unittest.TestCase):
             counter_deltas(current, {"udp_in_errors": 5, "softnet_dropped": 8}),
             {"udp_in_errors": 4, "softnet_dropped": 0},
         )
+
+
+    def test_playback_monitor_state_tracks_multiple_chats(self):
+        state = PlaybackMonitorState()
+        self.assertFalse(state.active)
+        state.start(-100)
+        state.start(-200)
+        self.assertTrue(state.active)
+        self.assertEqual(state.count, 2)
+        state.stop(-100)
+        self.assertTrue(state.active)
+        state.stop(-200)
+        self.assertFalse(state.active)
+        self.assertEqual(state.count, 0)
+
+    def test_packet_flood_requires_rate_and_kernel_pressure(self):
+        self.assertFalse(is_packet_flood(20000, 15000, {"udp_in_errors": 0}))
+        self.assertFalse(is_packet_flood(5000, 15000, {"udp_in_errors": 2}))
+        self.assertTrue(is_packet_flood(20000, 15000, {"udp_in_errors": 2}))
 
 
 if __name__ == "__main__":
