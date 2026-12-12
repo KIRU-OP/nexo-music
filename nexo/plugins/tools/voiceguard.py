@@ -176,8 +176,6 @@ async def _monitor_loop():
 
             if now - _firewall_checked_at >= FIREWALL_REFRESH_SECONDS:
                 firewall = await _get_firewall_status()
-                if firewall == "inactive":
-                    conditions.append("Host UFW firewall is inactive (monitor-only; no rules changed)")
 
             if conditions:
                 signature = "|".join(sorted({item.split(":")[0] for item in conditions}))
