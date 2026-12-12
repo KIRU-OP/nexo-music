@@ -18,7 +18,7 @@ from pyrogram.types import Message
 
 import config
 from nexo import app
-from nexo.utils.voiceguard_metrics import counter_deltas, read_kernel_counters
+from nexo.utils.voiceguard_metrics import (\n    PlaybackMonitorState, counter_deltas, is_packet_flood, read_kernel_counters,\n)
 
 LOGGER = logging.getLogger(__name__)
 
@@ -38,7 +38,7 @@ _started_at = time.monotonic()
 _previous_net = None
 _previous_kernel = None
 _monitor_task = None
-_active_chats = set()
+_playback_state = PlaybackMonitorState()
 _firewall_status = "not checked"
 _firewall_checked_at = 0.0
 
@@ -116,9 +116,9 @@ async def _monitor_loop():
         INTERVAL_SECONDS, firewall,
     )
 
-    while _active_chats:
+    while _playback_state.active:
         await asyncio.sleep(INTERVAL_SECONDS)
-        if not _active_chats:
+        if not _playback_state.active:
             break
         now = time.monotonic()
         elapsed = max(0.001, now - previous_time)
@@ -159,7 +159,7 @@ async def _monitor_loop():
                 udp_errors, udp_buffer_errors, tcp_overflows, tcp_drops, softnet_drops
             ))
 
-            if rx_pps >= RX_ALERT_PPS and kernel_pressure:
+            if is_packet_flood(rx_pps, RX_ALERT_PPS, kernel_delta):
                 conditions.append("Possible inbound packet-flood pressure: high packet rate plus kernel drops/errors")
             if udp_errors or udp_buffer_errors:
                 conditions.append(
@@ -208,7 +208,7 @@ async def _monitor_loop():
 def start_monitor(chat_id):
     """Enable monitoring only while a NEXO stream is playing."""
     global _monitor_task
-    _active_chats.add(int(chat_id))
+    _playback_state.start(chat_id)
     if _monitor_task is None or _monitor_task.done():
         _monitor_task = asyncio.create_task(
             _monitor_loop(), name="nexo-voiceguard-monitor"
@@ -217,7 +217,7 @@ def start_monitor(chat_id):
 
 def stop_monitor(chat_id):
     """Release a chat from monitoring when playback pauses or stops."""
-    _active_chats.discard(int(chat_id))
+    _playback_state.stop(chat_id)
 
 
 def _status_text():
@@ -225,7 +225,7 @@ def _status_text():
     net = psutil.net_io_counters()
     cpu = psutil.cpu_percent(interval=None)
     ram = psutil.virtual_memory().percent
-    active = bool(_active_chats) and _monitor_task is not None and not _monitor_task.done()
+    active = _playback_state.active and _monitor_task is not None and not _monitor_task.done()
     received = net.bytes_recv if net else 0
     sent = net.bytes_sent if net else 0
     return (
