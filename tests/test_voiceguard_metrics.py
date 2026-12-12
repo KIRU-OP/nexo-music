@@ -18,7 +18,7 @@ class VoiceGuardMetricsTests(unittest.TestCase):
                 "TcpExt: ListenOverflows ListenDrops\n"
                 "TcpExt: 5 7\n"
             )
-            (Path(tmp) / "softnet_stat").write_text(
+            (root / "softnet_stat").write_text(
                 "00000010 00000002 00000000\n00000020 00000003 00000000\n"
             )
             values = read_kernel_counters(root)
