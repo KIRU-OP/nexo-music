@@ -62,7 +62,7 @@ async def _monitor_loop():
     previous_time = time.monotonic()
     LOGGER.info(
         "VoiceGuard always-on monitor started (interval=%ss, RX threshold=%.1f Mbps, TX threshold=%.1f Mbps).",
-        INTERVAL_SECONDS, RX_ALERT_MBPS * 8, TX_ALERT_MBPS * 8,
+        INTERVAL_SECONDS, RX_ALERT_MBPS, TX_ALERT_MBPS,
     )
 
     while True:
@@ -80,9 +80,9 @@ async def _monitor_loop():
             _previous_net = current_net
 
             conditions = []
-            if rx_mbps >= RX_ALERT_MBPS * 8:
+            if rx_mbps >= RX_ALERT_MBPS:
                 conditions.append(f"High inbound traffic: {rx_mbps:.1f} Mbps")
-            if tx_mbps >= TX_ALERT_MBPS * 8:
+            if tx_mbps >= TX_ALERT_MBPS:
                 conditions.append(f"High outbound traffic: {tx_mbps:.1f} Mbps")
             if cpu >= CPU_ALERT_PERCENT:
                 conditions.append(f"High CPU usage: {cpu:.1f}%")
