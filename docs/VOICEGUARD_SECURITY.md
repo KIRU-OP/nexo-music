@@ -57,7 +57,7 @@ DOCKER-USER chain and provider firewall separately. UFW on the VPS cannot stop
 traffic that has already saturated the provider's upstream link; ask the VPS
 provider about upstream DDoS mitigation.
 
-## Read-only host audit
+## Automated checks\n\nRun the aggregate-counter and playback-state unit tests with:\n\n```bash\npython -m unittest discover -s tests -p 'test_voiceguard_metrics.py'\n```\n\nThese tests validate procfs parsing, counter resets, multiple-chat playback lifecycle, and the conservative flood-signal condition. They do not simulate a real network attack or replace a live playback test on the VPS.\n\n## Read-only host audit
 
 Run this from the VPS:
 
