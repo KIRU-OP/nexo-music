@@ -38,7 +38,7 @@ def read_kernel_counters(proc_net="/proc/net"):
     tcp_ext = netstat.get("TcpExt", {})
 
     softnet_dropped = 0
-    softnet_path = root.parent / "softnet_stat"
+    softnet_path = root / "softnet_stat"
     try:
         for line in softnet_path.read_text(encoding="ascii").splitlines():
             fields = line.split()
