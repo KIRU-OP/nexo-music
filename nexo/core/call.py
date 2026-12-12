@@ -996,12 +996,16 @@ class Call:
         try:
             await assistant.pause(chat_id)
         except NotInCallError:
-            # The voice call may have ended before a stale pause callback arrived.
-            # Ignore that callback without masking unrelated playback errors.
+            # A stale pause callback must still release playback-scoped monitoring.
             LOGGER(__name__).debug(
                 "Pause ignored: assistant is not in call | chat_id=%s",
                 chat_id,
             )
+            try:
+                from nexo.plugins.tools.voiceguard import stop_monitor
+                stop_monitor(chat_id)
+            except Exception:
+                LOGGER(__name__).exception("Could not idle VoiceGuard after stale pause.")
             return
         _cancel_playback_watchdog(chat_id)
         try:
@@ -1037,6 +1041,11 @@ class Call:
         assistant = await group_assistant(self, chat_id)
         await self.stop_vc_join_notifier(chat_id)
         await _clear_(chat_id)
+        try:
+            from nexo.plugins.tools.voiceguard import stop_monitor
+            stop_monitor(chat_id)
+        except Exception:
+            LOGGER(__name__).exception("Could not stop VoiceGuard monitoring.")
         if chat_id not in self.active_calls:
             return
         try:
@@ -1067,6 +1076,11 @@ class Call:
         await remove_active_video_chat(chat_id)
         await remove_active_chat(chat_id)
         await _clear_(chat_id)
+        try:
+            from nexo.plugins.tools.voiceguard import stop_monitor
+            stop_monitor(chat_id)
+        except Exception:
+            LOGGER(__name__).exception("Could not stop VoiceGuard monitoring.")
         if chat_id not in self.active_calls:
             return
         try:
