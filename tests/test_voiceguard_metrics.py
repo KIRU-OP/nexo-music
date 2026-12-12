@@ -2,7 +2,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from nexo.utils.voiceguard_metrics import (\n    PlaybackMonitorState, counter_deltas, is_packet_flood, read_kernel_counters,\n)
+from nexo.utils.voiceguard_metrics import (
+    PlaybackMonitorState, counter_deltas, is_packet_flood, read_kernel_counters,
+)
 
 
 class VoiceGuardMetricsTests(unittest.TestCase):
