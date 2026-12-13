@@ -1,8 +1,6 @@
 import asyncio
 import inspect
 import re
-import subprocess
-from json import JSONDecodeError
 from typing import Any, Dict, List, Optional, Set
 
 from ntgcalls import FFmpegError
@@ -13,6 +11,43 @@ from pytgcalls.types import Cache as PytgCallsCache
 _PATCHES_APPLIED = False
 _SUPPORTED_FLAGS: Dict[str, Set[str]] = {}
 _SUPPORTED_FLAGS_LOCKS: Dict[str, asyncio.Lock] = {}
+
+
+async def _terminate_and_reap(proc: asyncio.subprocess.Process, communicate_task: "asyncio.Task[tuple[bytes, bytes]]") -> None:
+    """Stop a subprocess and always finish its communicate task."""
+    if proc.returncode is None:
+        try:
+            proc.terminate()
+        except ProcessLookupError:
+            pass
+
+    try:
+        await asyncio.wait_for(asyncio.shield(communicate_task), timeout=3)
+    except asyncio.TimeoutError:
+        if proc.returncode is None:
+            try:
+                proc.kill()
+            except ProcessLookupError:
+                pass
+        await asyncio.shield(communicate_task)
+
+
+async def _communicate_with_timeout(
+    proc: asyncio.subprocess.Process,
+    timeout: float,
+) -> tuple[bytes, bytes]:
+    """Communicate without abandoning a child on timeout or cancellation."""
+    task = asyncio.create_task(proc.communicate())
+    try:
+        return await asyncio.wait_for(asyncio.shield(task), timeout=timeout)
+    except BaseException:
+        cleanup_task = asyncio.create_task(_terminate_and_reap(proc, task))
+        try:
+            await asyncio.shield(cleanup_task)
+        except asyncio.CancelledError:
+            # The cleanup task remains scheduled and owns the process/task refs.
+            pass
+        raise
 
 
 async def _get_supported_flags(executable: str) -> Set[str]:
@@ -37,11 +72,7 @@ async def _get_supported_flags(executable: str) -> Set[str]:
         except FileNotFoundError as exc:
             raise FFmpegError(f"{executable} not installed") from exc
 
-        try:
-            stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=20)
-        except (subprocess.TimeoutExpired, JSONDecodeError):
-            proc.kill()
-            raise
+        stdout, _ = await _communicate_with_timeout(proc, timeout=20)
 
         supported = set(re.findall(r"(?m)^ *(-\w+).*?\s+", stdout.decode("utf-8")))
         supported.add("-i")
