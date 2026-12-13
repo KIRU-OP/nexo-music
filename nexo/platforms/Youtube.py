@@ -1885,42 +1885,36 @@ class YouTubeAPI:
             return None
 
         async def download_with_requests_fallback(url, filepath, headers=None):
-            # requests is synchronous: keep network I/O off the asyncio event loop
-            # so voice-chat controls and Telegram updates remain responsive.
-            def download_sync():
-                session = None
-                temp_filepath = partial_path(filepath)
-                try:
-                    session = create_session()
+            session = None
+            temp_filepath = partial_path(filepath)
+            try:
+                session = create_session()
 
-                    # Use headers for authentication (including x-api-key).
-                    response = session.get(url, headers=headers, stream=True, timeout=60)
-                    response.raise_for_status()
+                # Use headers for authentication (including x-api-key)
+                response = session.get(url, headers=headers, stream=True, timeout=60)
+                response.raise_for_status()
 
-                    chunk_size = 1024 * 1024
-                    if os.path.exists(temp_filepath):
-                        os.remove(temp_filepath)
-                    with open(temp_filepath, 'wb') as file:
-                        for chunk in response.iter_content(chunk_size=chunk_size):
-                            if chunk:
-                                file.write(chunk)
-                    os.replace(temp_filepath, filepath)
-                    return filepath
+                total_size = int(response.headers.get('content-length', 0))
+                downloaded = 0
+                chunk_size = 1024 * 1024
+                if os.path.exists(temp_filepath):
+                    os.remove(temp_filepath)
+                with open(temp_filepath, 'wb') as file:
+                    for chunk in response.iter_content(chunk_size=chunk_size):
+                        if chunk:
+                            file.write(chunk)
+                            downloaded += len(chunk)
+                os.replace(temp_filepath, filepath)
+                return filepath
 
-                except Exception as e:
-                    logger.error(f"Requests download failed: {str(e)}")
-                    if os.path.exists(temp_filepath):
-                        try:
-                            os.remove(temp_filepath)
-                        except OSError:
-                            pass
-                    return None
-                finally:
-                    if session:
-                        session.close()
-
-            return await loop.run_in_executor(None, download_sync)
-
+            except Exception as e:
+                logger.error(f"Requests download failed: {str(e)}")
+                if os.path.exists(temp_filepath):
+                    os.remove(temp_filepath)
+                return None
+            finally:
+                if session:
+                    session.close()
         async def download_from_source(url, filepath, headers=None):
             # Normalize downloaded audio into MPEG-4 AAC (.m4a), 192 kbps.
             if filepath.lower().endswith(".m4a"):
