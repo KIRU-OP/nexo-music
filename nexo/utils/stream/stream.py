@@ -145,7 +145,7 @@ async def stream(
                         mystic,
                         video=is_video,
                         videoid=vidid,
-                        stream=True,
+                        stream=False,
                         title=title,
                     )
                 except Exception:
@@ -251,7 +251,7 @@ async def stream(
                     mystic,
                     video=is_video,
                     videoid=vidid,
-                    stream=True,
+                    stream=False,
                     title=title,
                 )
             except Exception:
