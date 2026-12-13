@@ -913,23 +913,26 @@ class Call:
         if chat_id not in self.active_calls:
             return False
         assistant = await group_assistant(self, chat_id)
-        spec = dict(self._active_stream_specs.get(chat_id) or {})
-        if restore and not spec.get("path"):
-            return False
-
-        generation = self._stream_generations.get(chat_id, 0)
-        elapsed_seconds = 0
-        if restore:
-            try:
-                elapsed_seconds = max(0, int(await assistant.time(chat_id)))
-            except Exception:
-                pass
-
         duration = min(max(float(duration), 0.8), 20.0)
-        voice_prompt_suppression_until[chat_id] = time.monotonic() + duration + 3
         prompt_stream = dynamic_media_stream(prompt_path, video=False)
+        elapsed_seconds = 0
 
+        # Snapshot the active track and start the prompt under the same lock.
+        # Otherwise a concurrent skip can replace the track between the snapshot
+        # and prompt.play(), leaving the prompt on top of the newly selected song.
         async with self._get_stream_lock(chat_id):
+            spec = dict(self._active_stream_specs.get(chat_id) or {})
+            if restore and not spec.get("path"):
+                return False
+
+            generation = self._stream_generations.get(chat_id, 0)
+            if restore:
+                try:
+                    elapsed_seconds = max(0, int(await assistant.time(chat_id)))
+                except Exception:
+                    pass
+
+            voice_prompt_suppression_until[chat_id] = time.monotonic() + duration + 3
             await assistant.play(chat_id, prompt_stream)
         await asyncio.sleep(duration + 0.15)
 
