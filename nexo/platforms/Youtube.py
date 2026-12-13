@@ -422,7 +422,16 @@ _VIDEOSSEARCH_BROKEN = False
 
 
 def _is_proxies_incompat(exc: Exception) -> bool:
-    return isinstance(exc, TypeError) and "proxies" in str(exc)
+    if not isinstance(exc, TypeError):
+        return False
+    message = str(exc)
+    # Both errors are deterministic client/library incompatibilities; retrying
+    # VideosSearch cannot repair them, so go straight to independent metadata
+    # fallbacks instead of repeating the same failed request four times.
+    return (
+        "proxies" in message
+        or 'can only concatenate str (not "NoneType") to str' in message
+    )
 
 
 async def search_videos_with_retry(query: str, limit: int = 1) -> list:
@@ -442,8 +451,8 @@ async def search_videos_with_retry(query: str, limit: int = 1) -> list:
             if _is_proxies_incompat(e):
                 _VIDEOSSEARCH_BROKEN = True
                 logger.error(
-                    "youtubesearchpython incompatible with installed httpx "
-                    "(fix: pip install 'httpx<0.28'); using yt-dlp only"
+                    "VideosSearch client incompatibility detected; skipping retries "
+                    "and using independent YouTube metadata fallbacks | reason=%s", e
                 )
                 break  # deterministic error, retrying is pointless
         logger.warning(
