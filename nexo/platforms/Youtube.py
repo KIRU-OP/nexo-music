@@ -2567,65 +2567,62 @@ class YouTubeAPI:
 
             xbit_video_url = None
             if YT_API_KEY and YTPROXY:
-                session = None
-                try:
+                def fetch_xbit_video_sync():
                     session = create_session()
-                    video_data = None
-                    last_xbit_error = None
-                    for attempt in range(1, 4):
-                        try:
-                            response = session.get(
-                                f"{YTPROXY}/info/{vid_id}",
-                                headers=headers,
-                                timeout=(8, 25),
+                    try:
+                        video_data = None
+                        last_xbit_error = None
+                        for attempt in range(1, 4):
+                            try:
+                                response = session.get(
+                                    f"{YTPROXY}/info/{vid_id}",
+                                    headers=headers,
+                                    timeout=(8, 25),
+                                )
+                                response.raise_for_status()
+                                video_data = response.json()
+                                if not isinstance(video_data, dict):
+                                    raise ValueError("xBit returned a non-object JSON response")
+                                break
+                            except (requests.exceptions.RequestException, ValueError) as exc:
+                                last_xbit_error = exc
+                                logger.warning(
+                                    "xBit video lookup retry | video_id=%s | attempt=%s/3 | reason=%s",
+                                    vid_id,
+                                    attempt,
+                                    exc,
+                                )
+                                if attempt < 3:
+                                    time.sleep(0.7 * attempt)
+                        if video_data is None:
+                            raise RuntimeError(
+                                f"xBit lookup failed after 3 attempts: {last_xbit_error}"
                             )
-                            response.raise_for_status()
-                            video_data = response.json()
-                            if not isinstance(video_data, dict):
-                                raise ValueError("xBit returned a non-object JSON response")
-                            break
-                        except (requests.exceptions.RequestException, ValueError) as exc:
-                            last_xbit_error = exc
-                            logger.warning(
-                                "xBit video lookup retry | video_id=%s | attempt=%s/3 | reason=%s",
-                                vid_id,
-                                attempt,
-                                exc,
-                            )
-                            if attempt < 3:
-                                await asyncio.sleep(0.7 * attempt)
+                        return video_data
+                    finally:
+                        session.close()
 
-                    if video_data is None:
+                try:
+                    video_data = await loop.run_in_executor(None, fetch_xbit_video_sync)
+                    status = video_data.get("status")
+                    if status == "success":
+                        xbit_video_url = video_data.get("video_url")
+                    elif status == "error":
                         log_primary_api_issue(
-                            "video",
-                            vid_id,
-                            f"xBit lookup failed after 3 attempts: {last_xbit_error}",
+                            "video", vid_id,
+                            video_data.get("message", "Unknown error from API."),
                         )
                     else:
-                        status = video_data.get("status")
-                        if status == "success":
-                            xbit_video_url = video_data.get("video_url")
-                        elif status == "error":
-                            log_primary_api_issue(
-                                "video",
-                                vid_id,
-                                video_data.get("message", "Unknown error from API."),
-                            )
-                        else:
-                            log_primary_api_issue(
-                                "video",
-                                vid_id,
-                                "unexpected response while fetching video",
-                            )
+                        log_primary_api_issue(
+                            "video", vid_id,
+                            "unexpected response while fetching video",
+                        )
                 except requests.exceptions.RequestException as e:
                     log_primary_api_issue("video", vid_id, f"network error: {str(e)}")
                 except json.JSONDecodeError as e:
                     log_primary_api_issue("video", vid_id, f"invalid response: {str(e)}")
                 except Exception as e:
                     log_primary_api_issue("video", vid_id, str(e))
-                finally:
-                    if session:
-                        session.close()
             else:
                 logger.info("xBit fallback not configured for video.")
 
