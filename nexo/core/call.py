@@ -287,6 +287,7 @@ class Call:
         self._stream_locks: dict[int, asyncio.Lock] = {}
         self._active_stream_specs: dict[int, dict] = {}
         self._stream_generations: dict[int, int] = {}
+        self._queue_generations: dict[int, int] = {}
 
 
     def _get_stream_lock(self, chat_id: int) -> asyncio.Lock:
@@ -829,11 +830,33 @@ class Call:
             if info.get("chat_id") == chat_id:
                 vc_join_call_map.pop(call_id, None)
 
-    async def _play_stream(self, assistant: PyTgCalls, chat_id: int, stream: MediaStream) -> None:
+    async def _play_stream(
+        self,
+        assistant: PyTgCalls,
+        chat_id: int,
+        stream: MediaStream,
+        *,
+        queue_generation: int | None = None,
+    ) -> None:
         async with self._get_stream_lock(chat_id):
             for attempt in range(2):
                 try:
+                    if (
+                        queue_generation is not None
+                        and queue_generation != self._queue_generations.get(chat_id, 0)
+                    ):
+                        raise asyncio.CancelledError(
+                            "Queue was stopped or replaced before stream startup"
+                        )
                     await assistant.play(chat_id, stream)
+                    if (
+                        queue_generation is not None
+                        and queue_generation != self._queue_generations.get(chat_id, 0)
+                    ):
+                        await assistant.leave_call(chat_id)
+                        raise asyncio.CancelledError(
+                            "Queue was stopped or replaced during stream startup"
+                        )
                     if chat_id != config.LOGGER_ID:
                         try:
                             from nexo.plugins.tools.voiceguard import start_monitor
@@ -1038,6 +1061,7 @@ class Call:
 
     @capture_internal_err
     async def stop_stream(self, chat_id: int) -> None:
+        self._queue_generations[chat_id] = self._queue_generations.get(chat_id, 0) + 1
         assistant = await group_assistant(self, chat_id)
         await self.stop_vc_join_notifier(chat_id)
         await _clear_(chat_id)
@@ -1063,6 +1087,7 @@ class Call:
 
     @capture_internal_err
     async def force_stop_stream(self, chat_id: int) -> None:
+        self._queue_generations[chat_id] = self._queue_generations.get(chat_id, 0) + 1
         assistant = await group_assistant(self, chat_id)
         await self.stop_vc_join_notifier(chat_id)
         try:
@@ -1656,6 +1681,8 @@ class Call:
 
     @capture_internal_err
     async def play(self, client, chat_id: int) -> None:
+        generation = self._queue_generations.get(chat_id, 0) + 1
+        self._queue_generations[chat_id] = generation
         _cancel_playback_watchdog(chat_id)
         check = db.get(chat_id)
         if not check:
@@ -1758,7 +1785,9 @@ class Call:
 
                 stream = dynamic_media_stream(path=link, video=video)
                 try:
-                    await self._play_stream(client, chat_id, stream)
+                    await self._play_stream(
+                        client, chat_id, stream, queue_generation=generation
+                    )
                 except Exception:
                     return await app.send_message(original_chat_id, text=_["call_6"])
                 self._schedule_playback_watchdog(client, chat_id)
@@ -1813,7 +1842,9 @@ class Call:
 
                 stream = dynamic_media_stream(path=file_path, video=video)
                 try:
-                    await self._play_stream(client, chat_id, stream)
+                    await self._play_stream(
+                        client, chat_id, stream, queue_generation=generation
+                    )
                 except:
                     fallback_modes = ("local",) if not direct else ("stream",)
                     fallback_path, fallback_direct, fallback_mode = await self._download_youtube_queue_source(
@@ -1842,7 +1873,9 @@ class Call:
                     )
                     stream = dynamic_media_stream(path=file_path, video=video)
                     try:
-                        await self._play_stream(client, chat_id, stream)
+                        await self._play_stream(
+                        client, chat_id, stream, queue_generation=generation
+                    )
                     except:
                         return await app.send_message(original_chat_id, text=_["call_6"])
                 self._schedule_playback_watchdog(client, chat_id)
@@ -1878,7 +1911,9 @@ class Call:
                     continue
                 stream = dynamic_media_stream(path=videoid, video=video)
                 try:
-                    await self._play_stream(client, chat_id, stream)
+                    await self._play_stream(
+                        client, chat_id, stream, queue_generation=generation
+                    )
                 except:
                     return await app.send_message(original_chat_id, text=_["call_6"])
                 self._schedule_playback_watchdog(client, chat_id)
@@ -1899,7 +1934,9 @@ class Call:
             else:
                 stream = dynamic_media_stream(path=queued, video=video)
                 try:
-                    await self._play_stream(client, chat_id, stream)
+                    await self._play_stream(
+                        client, chat_id, stream, queue_generation=generation
+                    )
                 except:
                     return await app.send_message(original_chat_id, text=_["call_6"])
                 self._schedule_playback_watchdog(client, chat_id)
