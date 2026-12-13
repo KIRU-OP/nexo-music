@@ -1625,7 +1625,7 @@ class Call:
         title: str,
         mystic,
         streamtype,
-        modes=("local", "stream"),
+        modes=("stream", "local"),
     ):
         is_video = str(streamtype) == "video"
         for mode in modes:
