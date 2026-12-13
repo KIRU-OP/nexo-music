@@ -5,6 +5,7 @@ import os
 import re
 import shlex
 import shutil
+import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Union
@@ -1758,7 +1759,7 @@ class YouTubeAPI:
                             continue
 
                         streamtype = str(item.get("streamtype") or "audio")
-                        ext = "mp4" if streamtype == "video" else "mp3"
+                        ext = "mp4" if streamtype == "video" else "m4a"
                         protected.add(
                             os.path.abspath(os.path.join("downloads", f"{videoid}.{ext}"))
                         )
@@ -1917,6 +1918,54 @@ class YouTubeAPI:
                     session.close()
 
         async def download_from_source(url, filepath, headers=None):
+            # Normalize downloaded audio into MPEG-4 AAC (.m4a), 192 kbps.
+            if filepath.lower().endswith(".m4a"):
+                source_path = f"{filepath}.source"
+                output_path = f"{filepath}.part.m4a"
+                for stale_path in (source_path, output_path):
+                    if os.path.exists(stale_path):
+                        try:
+                            os.remove(stale_path)
+                        except OSError:
+                            pass
+                source = await download_with_ytdlp(url, source_path, headers)
+                if not source:
+                    source = await download_with_requests_fallback(url, source_path, headers)
+                if not source:
+                    return None
+
+                def convert_to_m4a():
+                    try:
+                        subprocess.run(
+                            ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                             "-i", source_path, "-vn", "-c:a", "aac", "-b:a", "192k",
+                             "-movflags", "+faststart", "-f", "ipod", output_path],
+                            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                            timeout=900, env=build_subprocess_env(),
+                        )
+                        if (not os.path.exists(output_path)
+                                or os.path.getsize(output_path) < MIN_CACHED_MEDIA_BYTES):
+                            raise RuntimeError("FFmpeg produced an empty or undersized M4A file")
+                        os.replace(output_path, filepath)
+                        return filepath
+                    finally:
+                        for stale_path in (source_path, output_path):
+                            if os.path.exists(stale_path):
+                                try:
+                                    os.remove(stale_path)
+                                except OSError:
+                                    pass
+
+                try:
+                    result = await loop.run_in_executor(None, convert_to_m4a)
+                    logger.info("Audio normalized to M4A AAC 192 kbps | file=%s",
+                                os.path.basename(filepath))
+                    return result
+                except Exception as exc:
+                    logger.warning("M4A audio conversion failed | file=%s | reason=%s",
+                                   os.path.basename(filepath), exc)
+                    return None
+
             result = await download_with_ytdlp(url, filepath, headers)
             if result:
                 return result
@@ -2268,7 +2317,7 @@ class YouTubeAPI:
         async def download_youtube_fallback(vid_id, media_type):
             """Last-resort download from the canonical YouTube URL via yt-dlp."""
             os.makedirs("downloads", exist_ok=True)
-            extension = "mp4" if media_type == "video" else "mp3"
+            extension = "mp4" if media_type == "video" else "m4a"
             final_path = os.path.join("downloads", f"{vid_id}.{extension}")
             output_template = os.path.join("downloads", f"{vid_id}.%(ext)s")
 
@@ -2314,7 +2363,7 @@ class YouTubeAPI:
                     else:
                         options["postprocessors"] = [{
                             "key": "FFmpegExtractAudio",
-                            "preferredcodec": "mp3",
+                            "preferredcodec": "m4a",
                             "preferredquality": "192",
                         }]
 
@@ -2351,7 +2400,7 @@ class YouTubeAPI:
                     allowed_extensions = (
                         (".mp4", ".mkv", ".webm")
                         if media_type == "video"
-                        else (".mp3",)
+                        else (".m4a",)
                     )
                     if not entry.name.lower().endswith(allowed_extensions):
                         continue
@@ -2369,7 +2418,7 @@ class YouTubeAPI:
             return None
 
         async def audio_dl(vid_id):
-            filepath = os.path.join("downloads", f"{vid_id}.mp3")
+            filepath = os.path.join("downloads", f"{vid_id}.m4a")
             if cached_media_ready(filepath):
                 mark_source(vid_id, "audio", "LOCAL CACHE")
                 return filepath, True
@@ -2635,7 +2684,7 @@ class YouTubeAPI:
                 "postprocessors": [
                     {
                         "key": "FFmpegExtractAudio",
-                        "preferredcodec": "mp3",
+                        "preferredcodec": "m4a",
                         "preferredquality": "192",
                     }
                 ],
@@ -2649,7 +2698,7 @@ class YouTubeAPI:
             return fpath
         elif songaudio:
             await loop.run_in_executor(None, song_audio_dl)
-            fpath = f"downloads/{title}.mp3"
+            fpath = f"downloads/{title}.m4a"
             return fpath
         elif video:
             downloaded_file, direct = await video_dl(vid_id)
