@@ -30,6 +30,15 @@ PLAYLIST_FETCH_LIMIT = int(
 )
 
 
+def _set_player_message(chat_id, message) -> None:
+    """Attach player controls only when the current queue item still exists."""
+    queue = db.get(chat_id)
+    if not queue or not isinstance(queue[0], dict):
+        return
+    queue[0]["mystic"] = message
+    queue[0]["markup"] = "tg"
+
+
 async def _join_youtube_with_fallback(
     chat_id,
     original_chat_id,
@@ -352,9 +361,8 @@ async def stream(
                 ),
                 reply_markup=InlineKeyboardMarkup(button),
             )
-            db[chat_id][0]["mystic"] = run
+            _set_player_message(chat_id, run)
             remember_player_message(chat_id, run)
-            db[chat_id][0]["markup"] = "tg"
 
     elif streamtype == "telegram":
         file_path = result["path"]
@@ -409,9 +417,8 @@ async def stream(
                 caption=_["stream_1"].format(link, title[:23], duration_min, user_name),
                 reply_markup=InlineKeyboardMarkup(button),
             )
-            db[chat_id][0]["mystic"] = run
+            _set_player_message(chat_id, run)
             remember_player_message(chat_id, run)
-            db[chat_id][0]["markup"] = "tg"
 
     elif streamtype == "live":
         link = result["link"]
@@ -534,7 +541,6 @@ async def stream(
                 caption=_["stream_2"].format(user_name),
                 reply_markup=InlineKeyboardMarkup(button),
             )
-            db[chat_id][0]["mystic"] = run
+            _set_player_message(chat_id, run)
             remember_player_message(chat_id, run)
-            db[chat_id][0]["markup"] = "tg"
             await mystic.delete()
