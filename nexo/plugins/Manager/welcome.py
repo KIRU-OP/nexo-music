@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import html
 import logging
 import os
@@ -22,7 +23,10 @@ LOGGER = logging.getLogger(__name__)
 # ───────────────────────── PATHS ─────────────────────────
 BG_PATH = "nexo/assets/vivaan/welcome.png"   # 1672 x 941 transparent overlay
 FONT_PATH = "nexo/assets/vivaan/Mukta-SemiBold.ttf"
+FALLBACK_B64_PATH = "nexo/assets/vivaan/fallback_dp.jpg.b64"
+FALLBACK_DP_PATH = "downloads/welcome_fallback_dp.jpg"
 DOWNLOAD_DIR = "downloads"
+_nsfw_detector = None
 
 # ───────────────────────── BUTTONS ─────────────────────────
 BTN_VIEW = "ᴠɪᴇᴡ ᴘʀᴏғɪʟᴇ"
@@ -120,6 +124,38 @@ def _letter_picture(name: str) -> Image.Image:
     font = ImageFont.truetype(FONT_PATH, DP_SIZE // 2)
     ImageDraw.Draw(img).text((DP_SIZE * 0.6, DP_SIZE / 2), letter, fill=GOLD, font=font, anchor="mm")
     return img
+
+
+def _fallback_dp() -> str:
+    """Materialize the bundled grayscale fallback avatar."""
+    os.makedirs(DOWNLOAD_DIR, exist_ok=True)
+    if not os.path.exists(FALLBACK_DP_PATH):
+        with open(FALLBACK_B64_PATH, "r", encoding="ascii") as source:
+            data = base64.b64decode(source.read())
+        with open(FALLBACK_DP_PATH, "wb") as target:
+            target.write(data)
+    return FALLBACK_DP_PATH
+
+
+def _is_adult_dp(path: str) -> bool:
+    """Local NudeNet check. On detector failure, use the safe fallback."""
+    global _nsfw_detector
+    try:
+        if _nsfw_detector is None:
+            from nudenet import NudeDetector
+            _nsfw_detector = NudeDetector()
+        sensitive = {
+            "FEMALE_GENITALIA_EXPOSED", "MALE_GENITALIA_EXPOSED",
+            "ANUS_EXPOSED", "BUTTOCKS_EXPOSED",
+            "FEMALE_BREAST_EXPOSED", "MALE_BREAST_EXPOSED",
+        }
+        return any(
+            item.get("class") in sensitive and float(item.get("score", 0)) >= 0.45
+            for item in _nsfw_detector.detect(path)
+        )
+    except Exception:
+        LOGGER.exception("Profile photo moderation failed; using fallback avatar")
+        return True
 
 
 def _background(dp: Image.Image) -> Image.Image:
@@ -288,6 +324,8 @@ async def welcome(client, update: ChatMemberUpdated):
     avatar = img = None
     try:
         avatar = await _download_dp(client, user)
+        if not avatar or await asyncio.to_thread(_is_adult_dp, avatar):
+            avatar = _fallback_dp()
 
         username = f"@{user.username}" if user.username else "No Username"
         count = await client.get_chat_members_count(cid)
