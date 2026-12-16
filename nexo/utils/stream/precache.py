@@ -20,7 +20,7 @@ class _PrecacheMystic:
 
 
 def _cache_path(videoid: str, streamtype: str) -> str:
-    ext = "mp4" if str(streamtype) == "video" else "mp3"
+    ext = "mp4" if str(streamtype) == "video" else "m4a"
     return os.path.join("downloads", f"{videoid}.{ext}")
 
 
