@@ -505,7 +505,7 @@ STREAM_PREFLIGHT_TIMEOUT = max(3, int_env("YOUTUBE_STREAM_PREFLIGHT_TIMEOUT", 8)
 STREAM_PREFLIGHT_ENABLED = bool_env("YOUTUBE_STREAM_PREFLIGHT", False)
 DOWNLOAD_CACHE_MAX_BYTES = max(0, int_env("DOWNLOAD_CACHE_MAX_MB", 2048)) * 1024 * 1024
 DOWNLOAD_CACHE_MIN_FREE_BYTES = max(0, int_env("DOWNLOAD_CACHE_MIN_FREE_MB", 512)) * 1024 * 1024
-WORKER_FALLBACK_API_ATTEMPTS = min(2, max(1, int_env("WORKER_FALLBACK_API_ATTEMPTS", 2)))
+WORKER_FALLBACK_API_ATTEMPTS = 1
 WORKER_FALLBACK_API_RETRY_DELAY_MS = min(
     5000,
     max(0, int_env("WORKER_FALLBACK_API_RETRY_DELAY_MS", 1000)),
@@ -689,23 +689,34 @@ def _title_tokens(title: str) -> set:
 
 
 def _same_title(a: str, b: str, da: int = 0, db: int = 0) -> bool:
-    """Do title ek hi gaane ke lagte hain? (brackets / official / lyrics / remix ignore)"""
+    """Compare song identity without treating every cover as the same upload."""
     if _title_keys is not None:
-        try:   # artist / label / remix-version hata ke gaane ka NAAM compare (artist ke tokens "shared" nahi ginte)
+        try:
             ka, kb = _title_keys(a or ""), _title_keys(b or "")
-            if ka and kb:
-                return _keys_match(ka, kb)
+            if ka and kb and _keys_match(ka, kb):
+                try:
+                    left, right = int(da or 0), int(db or 0)
+                except (TypeError, ValueError):
+                    left = right = 0
+                if left and right:
+                    return abs(left - right) <= max(12, int(min(left, right) * 0.05))
+                return True
         except Exception:
             pass
+    try:
+        left, right = int(da or 0), int(db or 0)
+    except (TypeError, ValueError):
+        left = right = 0
+    if left and right and abs(left - right) > max(12, int(min(left, right) * 0.05)):
+        return False
     ta, tb = _title_tokens(a), _title_tokens(b)
     if not ta or not tb:
         return False
     if ta == tb:
         return True
     shared = ta & tb
-    # same length (+-2s) aur kaafi shabd mile => wahi gaana (dusra upload)
     try:
-        if da and db and abs(int(da) - int(db)) <= 2 and shared:
+        if left and right and shared:
             if len(shared) / min(len(ta), len(tb)) >= 0.6:
                 return True
     except (TypeError, ValueError):
@@ -714,7 +725,6 @@ def _same_title(a: str, b: str, da: int = 0, db: int = 0) -> bool:
     if len(small) >= 2 and small <= big:
         return True
     return len(ta & tb) / len(ta | tb) >= 0.7
-
 
 # ---------------------------------------------------------------------------
 # NEW SONGS FIRST: autoplay mein naye (recent upload) gaane pehle, har baar alag
@@ -2223,12 +2233,12 @@ class YouTubeAPI:
                 logger.warning("Worker fallback API URL/key not set. Skipping worker fallback.")
                 return None
 
-            # Try the configured endpoint first, then the current and legacy workers.
+            # Try the configured worker and current default only. Avoid retired
+            # endpoints after a timeout so fallback does not stall playback.
             api_urls = []
             for base_url in (
                 WORKER_FALLBACK_API_URL,
                 DEFAULT_WORKER_FALLBACK_API_URL,
-                LEGACY_WORKER_FALLBACK_API_URL,
             ):
                 normalized = (base_url or "").strip().rstrip("/")
                 if normalized and normalized not in api_urls:
@@ -2241,13 +2251,14 @@ class YouTubeAPI:
             }
             session = None
             try:
-                session = create_session()
+                # Do not use the shared retry adapter for a fallback request.
+                session = requests.Session()
                 for base_url in api_urls:
                     api_url = f"{base_url}/api"
                     try:
                         response = None
                         for attempt in range(WORKER_FALLBACK_API_ATTEMPTS):
-                            response = session.get(api_url, params=payload, timeout=(4, 10))
+                            response = session.get(api_url, params=payload, timeout=(3, 6))
                             if response.status_code not in {429, 500, 502, 503, 504}:
                                 break
                             if attempt + 1 >= WORKER_FALLBACK_API_ATTEMPTS:
