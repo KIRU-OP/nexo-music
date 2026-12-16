@@ -1413,7 +1413,7 @@ async def pick_next(chat_id: int, candidates: List[dict], ctx: Optional[dict] = 
         candidate_moods = _moods_in(f"{raw} {ch}")
         if mood and mood != "normal" and mood in _EMOTION_MOODS:
             conflicting = candidate_moods.intersection(_EMOTION_MOODS) - {mood}
-            if conflicting:
+            if conflicting and mood not in candidate_moods:
                 continue
         if is_remix(raw, ch):                            # remix / DJ / lofi (title ya channel)
             continue
