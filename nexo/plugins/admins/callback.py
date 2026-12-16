@@ -254,37 +254,14 @@ async def manage_callback(client, callback: CallbackQuery, _):
 
 
 async def handle_user_skip(callback: CallbackQuery, _, chat_id: int, user_mention: str):
-    """Allow any group member to skip the current track, including autoplay picks."""
-    lock = skip_locks.setdefault(chat_id, asyncio.Lock())
-    if lock.locked():
+    """Acknowledge the player Skip immediately; shared transition runs in background."""
+    if not db.get(chat_id):
+        return await callback.answer(_["queue_2"], show_alert=True)
+
+    if not JARVIS.request_skip(chat_id):
         return await callback.answer("A skip is already being processed.", show_alert=True)
 
-    async with lock:
-        if not db.get(chat_id):
-            return await callback.answer(_["queue_2"], show_alert=True)
-
-        await callback.answer(f"⏭ Skipped by {callback.from_user.first_name}")
-
-        original_loop = await get_loop(chat_id)
-        try:
-            # Disable the current loop count for this one transition so Skip
-            # always advances instead of replaying the same track.
-            if original_loop:
-                await set_loop(chat_id, 0)
-
-            # JARVIS.play removes the current queue head, starts the next
-            # queued track, or requests a fresh autoplay recommendation.
-            assistant = await group_assistant(JARVIS, chat_id)
-            await JARVIS.play(assistant, chat_id)
-        except Exception:
-            await _safe_reply_callback_message(
-                callback,
-                "Could not skip this track. Please try again.",
-            )
-        finally:
-            if original_loop:
-                await set_loop(chat_id, original_loop)
-
+    await callback.answer(f"⏭ Skipped by {callback.from_user.first_name}")
 
 async def handle_skip_replay(callback: CallbackQuery, _, chat_id: int, command: str, user_mention: str):
     playlist = db.get(chat_id)
