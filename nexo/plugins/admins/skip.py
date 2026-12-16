@@ -5,7 +5,7 @@ import config
 from nexo import YouTube, app
 from nexo.core.call import JARVIS
 from nexo.misc import db
-from nexo.utils.database import get_loop, group_assistant
+from nexo.utils.database import get_loop
 from nexo.utils.decorators import AdminRightsCheck
 from nexo.utils.inline import close_markup, stream_markup
 from nexo.utils.stream.autoclear import auto_clean
@@ -28,9 +28,9 @@ async def skip(cli, message: Message, _, chat_id):
     if len(message.command) == 1:
         if not db.get(chat_id):
             return await message.reply_text(_["queue_2"])
-        assistant = await group_assistant(JARVIS, chat_id)
-        await JARVIS.play(assistant, chat_id)
-        return await message.reply_text("⏭️ Skipped the current track.")
+        if not JARVIS.request_skip(chat_id):
+            return await message.reply_text("⏭️ A skip is already being processed.")
+        return await message.reply_text("⏭️ Skip requested. Moving to the next track…")
     if not len(message.command) < 2:
         loop = await get_loop(chat_id)
         if loop != 0:
