@@ -1281,7 +1281,15 @@ class YouTubeAPI:
                 # Auto Play + Auto Mood modes. Artist attribution must not
                 # bypass the selected mood.
                 if seed_mood and seed_mood != "normal":
-                    if not mood_hit(seed_mood, formatted["title"], ch_name):
+                    mood_matches = mood_hit(seed_mood, formatted["title"], ch_name)
+                    # "Oldschool" is a style/era, not a reliable title keyword.
+                    # Accept unlabelled retro tracks, but still reject candidates
+                    # explicitly classified as a conflicting emotional mood.
+                    if seed_mood == "oldschool":
+                        mood_matches = mood_matches or mood_ok(
+                            seed_mood, formatted["title"], ch_name
+                        )
+                    if not mood_matches:
                         logger.info(
                             "Autoplay skip (mood %s mismatch/unverified): %s",
                             seed_mood,
