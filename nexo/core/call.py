@@ -288,6 +288,48 @@ class Call:
         self._active_stream_specs: dict[int, dict] = {}
         self._stream_generations: dict[int, int] = {}
         self._queue_generations: dict[int, int] = {}
+        self._skip_tasks: dict[int, asyncio.Task] = {}
+
+
+    def request_skip(self, chat_id: int) -> bool:
+        """Schedule one shared Skip transition without blocking command/callback UI."""
+        chat_id = int(chat_id)
+        if not db.get(chat_id):
+            return False
+        current = self._skip_tasks.get(chat_id)
+        if current and not current.done():
+            return False
+
+        async def _advance():
+            original_loop = await get_loop(chat_id)
+            try:
+                # Skip always advances, even when Loop is enabled.
+                if original_loop:
+                    await set_loop(chat_id, 0)
+                assistant = await group_assistant(self, chat_id)
+                await self.play(assistant, chat_id)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                LOGGER(__name__).exception("Background Skip failed | chat_id=%s", chat_id)
+            finally:
+                if original_loop:
+                    try:
+                        await set_loop(chat_id, original_loop)
+                    except Exception:
+                        LOGGER(__name__).warning(
+                            "Could not restore loop after Skip | chat_id=%s", chat_id
+                        )
+
+        task = asyncio.create_task(_advance())
+        self._skip_tasks[chat_id] = task
+
+        def _clear(done_task):
+            if self._skip_tasks.get(chat_id) is done_task:
+                self._skip_tasks.pop(chat_id, None)
+
+        task.add_done_callback(_clear)
+        return True
 
 
     def _get_stream_lock(self, chat_id: int) -> asyncio.Lock:
