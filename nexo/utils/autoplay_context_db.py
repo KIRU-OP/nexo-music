@@ -1407,12 +1407,13 @@ async def pick_next(chat_id: int, candidates: List[dict], ctx: Optional[dict] = 
         if mood != "devotional" and _has_any(DEVOTIONAL_WORDS, tl):
             continue
         ch = _channel_name(r)
-        # Auto Mood is a hard lock: search-query wording is NOT proof of a
-        # candidate's mood. Only accept a song whose own title/channel identifies
-        # the active mood; this prevents unrelated tracks returned by broad searches.
+        # Search queries are already built around the selected mood. Song
+        # titles often omit mood labels, so only reject an explicit conflicting
+        # emotional classification; exact mood hits receive a score bonus below.
         candidate_moods = _moods_in(f"{raw} {ch}")
-        if mood and mood != "normal" and mood in MOOD_DB:
-            if mood not in candidate_moods:
+        if mood and mood != "normal" and mood in _EMOTION_MOODS:
+            conflicting = candidate_moods.intersection(_EMOTION_MOODS) - {mood}
+            if conflicting:
                 continue
         if is_remix(raw, ch):                            # remix / DJ / lofi (title ya channel)
             continue
