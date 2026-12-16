@@ -119,19 +119,24 @@ def _same_song(a: dict, b: dict, ignore: str = "") -> bool:
 
     # Gaane ka NAAM (artist / label / remix-version hata ke) mile to wahi final faisla:
     # remix / alag upload / spelling alag => same;  same artist ke alag gaane => alag.
+    da, db = to_seconds(a.get("d")), to_seconds(b.get("d"))
+    diff = abs(da - db) if (da and db) else None
+    duration_tolerance = max(DURATION_LOOSE, int(min(da, db) * 0.05)) if da and db else None
+
     if _title_keys is not None:
         try:
             ka, kb = _title_keys(a.get("t") or "", ignore), _title_keys(b.get("t") or "", ignore)
-            # A positive normalized-key match is definitive. A negative one
-            # must not stop the fallback comparison: alternate uploads often
-            # carry different title metadata for the same recording.
+            # Different-length covers/live takes should not be collapsed into
+            # one song merely because the composition title is identical.
             if ka and kb and _keys_match(ka, kb):
-                return True
+                if diff is None or diff <= duration_tolerance:
+                    return True
+                return False
         except Exception:
             pass
 
-    da, db = to_seconds(a.get("d")), to_seconds(b.get("d"))
-    diff = abs(da - db) if (da and db) else None
+    if diff is not None and diff > duration_tolerance:
+        return False
 
     ta, tb = _tokens(a.get("t"), ignore), _tokens(b.get("t"), ignore)
     if not ta or not tb:
