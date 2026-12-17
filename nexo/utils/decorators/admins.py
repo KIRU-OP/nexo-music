@@ -62,6 +62,16 @@ def AdminRightsCheck(mystic):
             chat_id = message.chat.id
         if not await is_active_chat(chat_id):
             return await message.reply_text(_["general_5"])
+
+        # Skip is restricted to cached group admins/owners and SUDOERS.
+        command_name = message.command[0].lower().lstrip("/!")
+        if command_name.startswith("c"):
+            command_name = command_name[1:]
+        if command_name in ("skip", "next") and message.from_user.id not in SUDOERS:
+            admins = adminlist.get(message.chat.id)
+            if not admins or message.from_user.id not in admins:
+                return await message.reply_text(_["admin_14"])
+
         is_non_admin = await is_nonadmin_chat(message.chat.id)
         if not is_non_admin:
             if message.from_user.id not in SUDOERS:
