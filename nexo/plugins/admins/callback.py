@@ -161,6 +161,12 @@ async def manage_callback(client, callback: CallbackQuery, _):
 
     user_mention = callback.from_user.mention
 
+    # Player Skip must never be available through non-admin mode or voting.
+    if command == "Skip" and callback.from_user.id not in SUDOERS:
+        admins = adminlist.get(callback.message.chat.id)
+        if not admins or callback.from_user.id not in admins:
+            return await callback.answer(_["admin_14"], show_alert=True)
+
     if command == "UpVote":
         new_command, new_mention = await handle_upvote(callback, chat_id, counter, _)
         if new_command is None:
