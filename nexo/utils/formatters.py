@@ -60,8 +60,31 @@ async def alpha_to_int(user_id_alphabet: str) -> int:
 
 
 def time_to_seconds(time):
-    stringt = str(time)
-    return sum(int(x) * 60**i for i, x in enumerate(reversed(stringt.split(":"))))
+    """Convert a duration (MM:SS or HH:MM:SS) to seconds.
+
+    Missing or malformed durations are treated as unknown (0), never as
+    an exception that can interrupt playback.
+    """
+    if time is None:
+        return 0
+
+    stringt = str(time).strip()
+    if not stringt or stringt.lower() in {"none", "unknown", "-", "n/a"}:
+        return 0
+
+    parts = stringt.split(":")
+    try:
+        values = [int(part.strip()) for part in parts]
+    except (TypeError, ValueError):
+        return 0
+
+    if not values or any(value < 0 for value in values):
+        return 0
+
+    total = 0
+    for value in values:
+        total = total * 60 + value
+    return total
 
 
 def seconds_to_min(seconds):
