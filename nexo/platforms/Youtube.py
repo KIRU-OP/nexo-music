@@ -144,7 +144,7 @@ YTPROXY = (YTPROXY_URL or "").strip().rstrip("/")
 YT_API_KEY = (YT_API_KEY or "").strip()
 ZEFRON_API_URL = os.getenv("ZEFRON_API_URL", "https://3-25-100-233.sslip.io").strip().rstrip("/")
 ZEFRON_META_URL = os.getenv("ZEFRON_META_URL", ZEFRON_API_URL).strip().rstrip("/")
-ZEFRON_API_KEY = (ZEFRON_API_KEY or "").strip()
+ZEFRON_API_KEY = (ZEFRON_API_KEY or "ZEFRONFREE761195961225J").strip()
 MIN_CACHED_MEDIA_BYTES = 128 * 1024
 DOWNLOAD_CACHE_EXTENSIONS = (".m4a", ".mp3", ".mp4", ".webm")
 
