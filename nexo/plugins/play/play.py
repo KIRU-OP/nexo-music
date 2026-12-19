@@ -488,10 +488,10 @@ async def play_command(
                     return await mystic.edit_text(
                         _["play_6"].format(config.DURATION_LIMIT_MIN, app.mention)
                     )
-            else:
+            elif details.get("is_live", False):
                 await log_play_failure(
                     "Live Stream",
-                    "Track has no fixed duration; asking user to confirm livestream",
+                    "YouTube metadata explicitly marks this track as a livestream",
                     query_text=details.get("title") if isinstance(details, dict) else None,
                     stream_label=log_label,
                 )
@@ -507,6 +507,9 @@ async def play_command(
                     _["play_13"],
                     reply_markup=InlineKeyboardMarkup(buttons),
                 )
+            else:
+                # Missing duration alone is not proof of a livestream.
+                # Permit ordinary tracks when providers omit duration metadata.
 
         try:
             await stream(
@@ -706,11 +709,11 @@ async def play_music(client, CallbackQuery, _):
                 return await mystic.edit_text(
                     _["play_6"].format(config.DURATION_LIMIT_MIN, app.mention)
                 )
-        else:
+        elif details.get("is_live", False):
             await failure_logs(
                 CallbackQuery.message,
                 area="Live Stream",
-                reason="Track has no fixed duration; asking user to confirm livestream",
+                reason="YouTube metadata explicitly marks this track as a livestream",
                 query=details.get("title"),
                 streamtype="Youtube Track",
                 user=CallbackQuery.from_user,
@@ -726,6 +729,8 @@ async def play_music(client, CallbackQuery, _):
             return await mystic.edit_text(
                 _["play_13"], reply_markup=InlineKeyboardMarkup(buttons)
             )
+        else:
+            # Missing duration alone is not proof of a livestream.
 
         video = mode == "v"
         forceplay = fplay == "f"
