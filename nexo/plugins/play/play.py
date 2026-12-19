@@ -510,6 +510,7 @@ async def play_command(
             else:
                 # Missing duration alone is not proof of a livestream.
                 # Permit ordinary tracks when providers omit duration metadata.
+                pass
 
         try:
             await stream(
@@ -731,6 +732,7 @@ async def play_music(client, CallbackQuery, _):
             )
         else:
             # Missing duration alone is not proof of a livestream.
+            pass
 
         video = mode == "v"
         forceplay = fplay == "f"
