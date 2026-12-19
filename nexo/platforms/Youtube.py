@@ -122,7 +122,7 @@ except ImportError:  # pragma: no cover
     def llm_enabled():
         return False
 from nexo.utils.played_db import _same_song
-from config import DURATION_LIMIT, YT_API_KEY, YTPROXY_URL, autoclean
+from config import DURATION_LIMIT, YT_API_KEY, YTPROXY_URL, ZEFRON_API_KEY, autoclean
 
 logger = LOGGER(__name__)
 
@@ -142,7 +142,9 @@ WORKER_FALLBACK_API_URL = _worker_api_url_from_env()
 WORKER_FALLBACK_API_KEY = os.getenv("WORKER_FALLBACK_API_KEY", "itsmesid").strip()
 YTPROXY = (YTPROXY_URL or "").strip().rstrip("/")
 YT_API_KEY = (YT_API_KEY or "").strip()
-ZEFRON_API_KEY = "ZEFRONFREE761195961225J"
+ZEFRON_API_URL = os.getenv("ZEFRON_API_URL", "https://3-25-100-233.sslip.io").strip().rstrip("/")
+ZEFRON_META_URL = os.getenv("ZEFRON_META_URL", ZEFRON_API_URL).strip().rstrip("/")
+ZEFRON_API_KEY = (ZEFRON_API_KEY or "").strip()
 MIN_CACHED_MEDIA_BYTES = 128 * 1024
 DOWNLOAD_CACHE_EXTENSIONS = (".m4a", ".mp3", ".mp4", ".webm")
 
@@ -471,10 +473,134 @@ def _is_proxies_incompat(exc: Exception) -> bool:
     )
 
 
+def _zefron_video_id(query: str):
+    """Extract a YouTube video ID from a URL or a bare ID."""
+    value = str(query or "").strip()
+    if re.fullmatch(r"[A-Za-z0-9_-]{11}", value):
+        return value
+    match = re.search(
+        r"(?:youtube\.com/(?:watch\?[^#]*?v=|shorts/|embed/|live/)|youtu\.be/)([A-Za-z0-9_-]{11})",
+        value,
+    )
+    return match.group(1) if match else None
+
+
+def _zefron_duration(value):
+    if isinstance(value, (int, float)):
+        return max(0, int(value))
+    raw = str(value or "").strip()
+    if raw.isdigit():
+        return int(raw)
+    parts = raw.split(":")
+    if 1 < len(parts) <= 3 and all(part.isdigit() for part in parts):
+        total = 0
+        for part in parts:
+            total = total * 60 + int(part)
+        return total
+    return 0
+
+
+def _zefron_lookup_sync(query: str, limit: int = 1) -> list:
+    """Use the supplied yt.py Zefron metadata routes; return VideosSearch-style rows."""
+    if not ZEFRON_META_URL:
+        return []
+    video_id = _zefron_video_id(query)
+    paths = (
+        [(f"/api/songs/{video_id}", {})]
+        if video_id
+        else [
+            ("/api/search", {"q": query, "filter": "songs"}),
+            ("/api/yt_search", {"q": query}),
+        ]
+    )
+    session = requests.Session()
+    try:
+        for path, params in paths:
+            try:
+                response = session.get(
+                    f"{ZEFRON_META_URL}{path}",
+                    params=params,
+                    headers={"User-Agent": "Mozilla/5.0 (NEXO Music)"},
+                    timeout=(5, 18),
+                )
+                if response.status_code != 200:
+                    continue
+                payload = response.json()
+            except (requests.RequestException, ValueError) as exc:
+                logger.warning("Zefron metadata request failed | route=%s | reason=%s", path, exc)
+                continue
+
+            found = []
+            seen = set()
+
+            def collect(node):
+                if isinstance(node, dict):
+                    vid = node.get("videoId") or node.get("id") or node.get("video_id")
+                    title = node.get("title") or node.get("name")
+                    if isinstance(title, dict):
+                        title = title.get("text") or title.get("name")
+                    if isinstance(vid, str) and re.fullmatch(r"[A-Za-z0-9_-]{11}", vid) and isinstance(title, str) and title.strip() and vid not in seen:
+                        artists = node.get("artists") or node.get("artist") or node.get("author") or node.get("channel") or ""
+                        if isinstance(artists, list):
+                            artists = ", ".join(
+                                item.get("name", "") if isinstance(item, dict) else str(item)
+                                for item in artists
+                            )
+                        elif isinstance(artists, dict):
+                            artists = artists.get("name", "")
+                        thumbs = node.get("thumbnails") or node.get("thumbnail") or ""
+                        if isinstance(thumbs, list):
+                            thumbs = (thumbs[-1].get("url", "") if thumbs and isinstance(thumbs[-1], dict) else "")
+                        elif isinstance(thumbs, dict):
+                            thumbs = thumbs.get("url", "")
+                        duration = _zefron_duration(
+                            node.get("duration_seconds") or node.get("lengthSeconds") or node.get("duration")
+                        )
+                        seen.add(vid)
+                        found.append({
+                            "id": vid,
+                            "title": title.strip(),
+                            "duration": _format_duration(duration),
+                            "link": f"https://www.youtube.com/watch?v={vid}",
+                            "thumbnails": [{"url": thumbs or f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg"}],
+                            "channel": {"name": str(artists).strip() or "YouTube"},
+                            "viewCount": {"short": _short_views(node.get("viewCount") or node.get("view_count"))},
+                        })
+                    for value in node.values():
+                        if isinstance(value, (dict, list)):
+                            collect(value)
+                elif isinstance(node, list):
+                    for value in node:
+                        collect(value)
+
+            collect(payload)
+            if video_id:
+                exact = [item for item in found if item["id"] == video_id]
+                if exact:
+                    return exact[:1]
+            elif found:
+                return found[:max(1, int(limit))]
+    finally:
+        session.close()
+    return []
+
+
 async def search_videos_with_retry(query: str, limit: int = 1) -> list:
     """Return a non-empty list of VideosSearch-style results or raise ValueError."""
     global _VIDEOSSEARCH_BROKEN
     last_exc = None
+    loop = asyncio.get_running_loop()
+
+    # Prefer Zefron for direct URLs; text-search providers can miss exact video metadata.
+    if _zefron_video_id(query):
+        try:
+            zefron_results = await loop.run_in_executor(None, _zefron_lookup_sync, query, limit)
+            if zefron_results:
+                logger.info("Zefron direct metadata lookup succeeded | query=%r", str(query)[:120])
+                return zefron_results
+        except Exception as exc:
+            logger.warning("Zefron direct metadata lookup failed | query=%r | reason=%s", str(query)[:120], exc)
+
     attempts = 0 if _VIDEOSSEARCH_BROKEN else VIDEO_SEARCH_ATTEMPTS
     for attempt in range(1, attempts + 1):
         try:
@@ -499,8 +625,18 @@ async def search_videos_with_retry(query: str, limit: int = 1) -> list:
         if attempt < attempts:
             await asyncio.sleep(VIDEO_SEARCH_RETRY_DELAY * attempt)
 
-    # Metadata fallback 1: yt-dlp with independent YouTube player clients.
-    loop = asyncio.get_running_loop()
+    # Metadata fallback 1: Zefron API routes from the supplied yt.py.
+    try:
+        results = await loop.run_in_executor(None, _zefron_lookup_sync, query, limit)
+        if results:
+            logger.info("Zefron metadata fallback succeeded | query=%r", str(query)[:120])
+            return results
+        last_exc = ValueError("Zefron returned no usable video metadata")
+    except Exception as exc:
+        last_exc = exc
+        logger.warning("Zefron metadata fallback failed | query=%r | reason=%s", str(query)[:120], exc)
+
+    # Metadata fallback 2: yt-dlp with independent YouTube player clients.
     for attempt in range(1, 4):
         try:
             results = await loop.run_in_executor(None, _ytdlp_lookup_sync, query, limit)
@@ -2220,7 +2356,7 @@ class YouTubeAPI:
             try:
                 endpoint = requests.Request(
                     "GET",
-                    "https://3-25-100-233.sslip.io/download",
+                    f"{ZEFRON_API_URL}/download",
                     params={
                         "url": vid_id,
                         "type": media_type,
