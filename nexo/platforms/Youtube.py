@@ -281,6 +281,43 @@ def _ytmusic_lookup_sync(query: str, limit: int) -> list:
     api = YTMusic()
     results = []
     seen = set()
+
+    # A direct watch URL is not a search query. Resolve its video ID with
+    # YouTube Music's song endpoint before trying text search fallbacks.
+    video_match = re.search(
+        r"(?:youtube\\.com/(?:watch\\?.*?v=|shorts/|live/)|youtu\\.be/)([A-Za-z0-9_-]{11})",
+        str(query or ""),
+    )
+    if video_match:
+        video_id = video_match.group(1)
+        try:
+            song = api.get_song(video_id) or {}
+            details = song.get("videoDetails") or {}
+            title = details.get("title")
+            resolved_id = details.get("videoId") or video_id
+            if title and resolved_id:
+                thumbs = ((details.get("thumbnail") or {}).get("thumbnails") or [])
+                thumb = thumbs[-1].get("url") if thumbs else None
+                duration = details.get("lengthSeconds")
+                try:
+                    duration = int(duration) if duration is not None else 0
+                except (TypeError, ValueError):
+                    duration = 0
+                return [{
+                    "id": resolved_id,
+                    "title": title,
+                    "duration": _format_duration(duration),
+                    "link": f"https://www.youtube.com/watch?v={resolved_id}",
+                    "thumbnails": [{"url": thumb or f"https://i.ytimg.com/vi/{resolved_id}/hqdefault.jpg"}],
+                    "channel": {"name": details.get("author") or "YouTube"},
+                    "viewCount": {"short": _short_views(details.get("viewCount"))},
+                }]
+        except Exception as exc:
+            logger.warning(
+                "YouTube Music direct video metadata lookup failed | video_id=%s | reason=%s",
+                video_id, exc,
+            )
+
     for filter_name in ("songs", "videos"):
         try:
             matches = api.search(query, filter=filter_name, limit=max(1, int(limit))) or []
