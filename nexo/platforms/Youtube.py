@@ -565,6 +565,12 @@ def _zefron_lookup_sync(query: str, limit: int = 1) -> list:
                             "thumbnails": [{"url": thumbs or f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg"}],
                             "channel": {"name": str(artists).strip() or "YouTube"},
                             "viewCount": {"short": _short_views(node.get("viewCount") or node.get("view_count"))},
+                            "is_live": bool(
+                                node.get("is_live")
+                                or node.get("isLive")
+                                or node.get("isLiveContent")
+                                or str(node.get("live_status") or "").lower() in {"is_live", "live"}
+                            ),
                         })
                     for value in node.values():
                         if isinstance(value, (dict, list)):
@@ -1203,6 +1209,12 @@ class YouTubeAPI:
             "vidid": vidid,
             "duration_min": duration_min,
             "thumb": thumbnail,
+            "is_live": bool(
+                result.get("is_live")
+                or result.get("isLive")
+                or result.get("isLiveContent")
+                or str(result.get("live_status") or "").lower() in {"is_live", "live"}
+            ),
         }
         return track_details, vidid
 
