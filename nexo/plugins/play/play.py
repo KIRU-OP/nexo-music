@@ -475,8 +475,9 @@ async def play_command(
 
     if str(playmode) == "Direct":
         if not plist_type:
-            if details.get("duration_min"):
-                duration_sec = time_to_seconds(details["duration_min"])
+            duration_min = details.get("duration_min")
+            if duration_min is not None and str(duration_min).strip().lower() not in {"", "none", "unknown", "-", "n/a"}:
+                duration_sec = time_to_seconds(duration_min)
                 if duration_sec and duration_sec > config.DURATION_LIMIT:
                     await log_play_failure(
                         "Duration Limit",
@@ -690,8 +691,9 @@ async def play_music(client, CallbackQuery, _):
             )
             return await CallbackQuery.message.reply_text(_["play_3"])
 
-        if details.get("duration_min"):
-            duration_sec = time_to_seconds(details["duration_min"])
+        duration_min = details.get("duration_min")
+        if duration_min is not None and str(duration_min).strip().lower() not in {"", "none", "unknown", "-", "n/a"}:
+            duration_sec = time_to_seconds(duration_min)
             if duration_sec and duration_sec > config.DURATION_LIMIT:
                 await failure_logs(
                     CallbackQuery.message,
