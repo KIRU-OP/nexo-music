@@ -1194,6 +1194,28 @@ async def clear_context(chat_id: int) -> None:
     await contextdb.delete_one({"chat_id": chat_id})
 
 
+async def get_automood_artists(chat_id: int) -> List[str]:
+    """Artists already used in the current Auto Mood context/session."""
+    doc = await get_context(int(chat_id)) or {}
+    values = doc.get("automood_artists") or []
+    return [str(value).strip().lower() for value in values if value]
+
+
+async def add_automood_artist(chat_id: int, artist: Optional[str]) -> None:
+    """Persist an artist once so Auto Mood cannot select that singer again."""
+    name = _norm(artist)
+    if not name:
+        return
+    chat_id = int(chat_id)
+    doc = await get_context(chat_id) or {}
+    artists = list(doc.get("automood_artists") or [])
+    normalized = {_norm(value) for value in artists if value}
+    if name in normalized:
+        return
+    artists.append(name)
+    await _save_context(chat_id, {"automood_artists": artists[-500:]})
+
+
 async def set_language(chat_id: int, lang: Optional[str]) -> None:
     """Haath se language lock, jaise /lang bhojpuri.  None = hatao (title se detect)."""
     lg = (lang or "").strip().lower() or None
@@ -1218,6 +1240,7 @@ async def note_played(
     q = cached.get("query", "") if not cached.get("seed_vid") else ""   # user ki taaza query
     doc = _context_from_title(title, channel, q)
     doc["seed_vid"] = str(vid or "")
+    doc["automood_artists"] = [doc["artist"]] if doc.get("artist") else []
     await _save_context(chat_id, doc)
     LOGGER.info("Autoplay seed | chat_id=%s | %r | channel=%r | lang=%r artist=%r remix=%s",
                 chat_id, title, _chan_str(channel), doc.get("lang"), doc.get("artist"), doc.get("remix"))
