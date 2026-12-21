@@ -81,7 +81,7 @@ from nexo.utils.autoplay_context_db import (
     get_context as get_autoplay_context,
     set_context_kind as set_autoplay_context_kind,
     note_played as note_autoplay_seed,
- )
+)
 from nexo.utils.played_db import add_played, is_played
 from nexo.utils.voiceplay_policy import should_prompt_after_track
 
