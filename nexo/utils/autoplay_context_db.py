@@ -1431,7 +1431,8 @@ async def pick_next(chat_id: int, candidates: List[dict], ctx: Optional[dict] = 
         if not art_hit:
             if blocked and hint in blocked:
                 continue
-            if strict_lang and hint and hint != lang:
+            # Strict-language Auto Mood must reject unknown-language results too.
+            if strict_lang and hint != lang:
                 continue
         lang_ok = bool(lang) and hint == lang
 
@@ -1754,6 +1755,11 @@ async def warm_channel_langs() -> None:
 
 async def set_context_kind(chat_id: int, kind: str) -> None:
     await _save_context(int(chat_id), {"kind": kind})
+
+
+async def set_context_mood(chat_id: int, mood: Optional[str], mood_only: bool = True) -> None:
+    """Persist Auto Mood's selected mood so skipped/autoplay tracks keep the same mood."""
+    await _save_context(int(chat_id), {"mood": (mood or "").strip().lower(), "mood_only": bool(mood_only)})
 
 
 async def autoplay_query(chat_id: int, ctx: Optional[dict] = None, attempt: int = 0) -> Optional[str]:

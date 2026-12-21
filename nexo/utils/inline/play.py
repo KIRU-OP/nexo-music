@@ -7,7 +7,12 @@ from pyrogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMa
 
 from config import BANNED_USERS
 from nexo.button_styles import danger_button, primary_button, success_button
-from nexo.utils.database import get_autoplay, set_autoplay
+from nexo.utils.database import (
+    get_autoplay,
+    set_autoplay,
+    get_automood,
+    set_automood,
+)
 from nexo.utils.formatters import time_to_seconds
 
 # Voice Play ke saath autoplay conflict na ho, isliye optional import
@@ -28,6 +33,7 @@ LAST_UPDATE_TIME = {}
 
 # chat_id -> autoplay ON/OFF (button label ke liye cache)
 AUTOPLAY_UI = {}
+AUTOMOOD_UI = {}
 
 
 # ------------------------------------------------------------ helpers
@@ -46,10 +52,11 @@ def set_autoplay_ui(chat_id, state: bool):
 
 
 async def sync_autoplay_ui(chat_id):
-    """DB se Autoplay state padh kar UI cache update karo."""
+    """DB se Autoplay aur Auto Mood states padh kar UI cache update karo."""
     try:
         state = _to_bool(await get_autoplay(chat_id))
         set_autoplay_ui(chat_id, state)
+        AUTOMOOD_UI[chat_id] = _to_bool(await get_automood(chat_id))
         return state
     except Exception as e:
         LOGGER.warning("sync_autoplay_ui failed | chat_id=%s | %s", chat_id, e)
@@ -65,6 +72,16 @@ def autoplay_button(chat_id, state=None):
         )
     return danger_button(
         text="⟳ Play: OFF", callback_data=f"AutoplayToggle|{chat_id}"
+    )
+
+
+def automood_button(chat_id, state=None):
+    if state is None:
+        state = AUTOMOOD_UI.get(chat_id, False)
+    button = success_button if state else danger_button
+    return button(
+        text=f"🎭 Mood: {'ON' if state else 'OFF'}",
+        callback_data=f"AutoMoodToggle|{chat_id}",
     )
 
 
@@ -121,7 +138,7 @@ def control_buttons(_, chat_id, autoplay=None):
             primary_button(text="‣‣I", callback_data=f"ADMIN Skip|{chat_id}"),
             danger_button(text="▢", callback_data=f"ADMIN Stop|{chat_id}"),
         ],
-        [autoplay_button(chat_id)],
+        [autoplay_button(chat_id), automood_button(chat_id)],
     ]
 
 
@@ -293,3 +310,50 @@ def _register_autoplay_callback():
 _register_autoplay_callback()
 
 
+def _register_automood_callback():
+    from nexo import app
+
+    @app.on_callback_query(
+        filters.regex(r"^AutoMoodToggle\|") & ~BANNED_USERS, group=-1
+    )
+    async def automood_toggle_cb(_, query: CallbackQuery):
+        try:
+            chat_id = int(query.data.split("|")[1])
+        except (IndexError, ValueError):
+            return await query.answer()
+
+        if not await _is_admin(query.message.chat.id, query.from_user.id):
+            return await query.answer(
+                "Sirf admins Auto Mood change kar sakte hain.", show_alert=True
+            )
+
+        current_state = _to_bool(await get_automood(chat_id))
+
+        try:
+            new_state = not current_state
+            await set_automood(chat_id, new_state)
+            AUTOMOOD_UI[chat_id] = new_state
+        except Exception as e:
+            LOGGER.exception("Auto Mood toggle failed | chat_id=%s | %s", chat_id, e)
+            return await query.answer(
+                "Auto Mood change nahi ho paya.", show_alert=True
+            )
+
+        await query.answer(f"Auto Mood {'ON ✅' if new_state else 'OFF ❌'}")
+        try:
+            rows = [
+                [
+                    automood_button(chat_id, new_state)
+                    if (b.callback_data or "").startswith("AutoMoodToggle|")
+                    else b
+                    for b in row
+                ]
+                for row in query.message.reply_markup.inline_keyboard
+            ]
+            await query.message.edit_reply_markup(InlineKeyboardMarkup(rows))
+        except Exception as e:
+            LOGGER.warning("Auto Mood keyboard edit failed: %s", e)
+        query.stop_propagation()
+
+
+_register_automood_callback()

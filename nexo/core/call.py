@@ -61,6 +61,7 @@ from nexo.utils.database import (
     remove_active_chat,
     remove_active_video_chat,
     set_autoplay,
+    get_automood,
     set_loop,
     set_vcnotify,
 )
@@ -81,6 +82,9 @@ from nexo.utils.autoplay_context_db import (
     get_context as get_autoplay_context,
     set_context_kind as set_autoplay_context_kind,
     note_played as note_autoplay_seed,
+    detect_mood as detect_autoplay_mood,
+    extract_artist as extract_autoplay_artist,
+    set_context_mood as set_autoplay_context_mood,
 )
 from nexo.utils.played_db import add_played, is_played
 from nexo.utils.voiceplay_policy import should_prompt_after_track
@@ -194,7 +198,7 @@ async def _record_played(chat_id: int, track: dict) -> None:
             await note_autoplay_seed(
                 chat_id, vid, track.get("title"),
                 autoplayed=str(track.get("by") or "") == "Autoplay",
-                record=True,
+                record=False,
             )
         except Exception as err:
             LOGGER(__name__).warning("autoplay seed save failed | chat_id=%s | %s", chat_id, err)
@@ -1388,7 +1392,11 @@ class Call:
                 autoend[chat_id] = datetime.now() + timedelta(minutes=1)
 
     async def _enqueue_autoplay_track(self, chat_id: int, finished_track: dict) -> bool:
-        if not finished_track or not await get_autoplay(chat_id):
+        # Auto Mood is independent from the Auto Play toggle. When Auto Mood
+        # is enabled, keep the selected mood running even if Auto Play is off.
+        if not finished_track or not (
+            await get_autoplay(chat_id) or await get_automood(chat_id)
+        ):
             return False
         if not await self._allow_autoplay_for_vc_state(chat_id):
             LOGGER(__name__).info(
@@ -1419,6 +1427,60 @@ class Call:
         except Exception as err:
             LOGGER(__name__).warning("autoplay context read failed | %s", err)
 
+        # Auto Mood always preserves the seed song's language and mood/style.
+        # With Auto Play also ON, retain the original artist context as an extra lock.
+        try:
+            if await get_automood(chat_id):
+                ctx = dict(ctx or {})
+                auto_play_enabled = await get_autoplay(chat_id)
+                mood = (
+                    ctx.get("mood")
+                    if ctx.get("mood_only") and ctx.get("mood")
+                    else detect_autoplay_mood(finished_track.get("title") or "")
+                )
+                if mood == "normal":
+                    # "normal" is not an emotion category; do not enforce a
+                    # strict mood keyword filter for otherwise valid songs.
+                    mood = None
+
+                # Mood-only mode: any artist is allowed, but language + mood stay fixed.
+                # Both modes: keep the original artist/core as well as language + mood.
+                artist = (
+                    ctx.get("artist")
+                    or ctx.get("core")
+                    or ctx.get("ignore")
+                    or extract_autoplay_artist(finished_track.get("title") or "")
+                    if auto_play_enabled else ""
+                )
+                await set_autoplay_context_mood(
+                    chat_id, mood, mood_only=not auto_play_enabled
+                )
+                ctx.update(
+                    {
+                        "kind": "song",
+                        "artist": artist,
+                        "core": artist if auto_play_enabled else "",
+                        "ignore": artist if auto_play_enabled else "",
+                        "search": "",
+                        "query": "",
+                        "mood": mood,
+                        "mood_only": not auto_play_enabled,
+                    }
+                )
+                LOGGER(__name__).info(
+                    "Auto Mood active | chat_id=%s | mood=%s | artist_lock=%s | seed=%s",
+                    chat_id,
+                    mood or "unclassified",
+                    artist or "off",
+                    finished_track.get("title"),
+                )
+        except Exception as err:
+            LOGGER(__name__).warning(
+                "Auto Mood context setup failed | chat_id=%s | %s",
+                chat_id,
+                err,
+            )
+
         core = (ctx or {}).get("ignore") or (ctx or {}).get("core") or (ctx or {}).get("artist", "")
 
         finished_title = str(finished_track.get("title") or "")
@@ -1432,7 +1494,7 @@ class Call:
             if isinstance(item, dict) and item.get("title"):
                 recent.append((str(item["title"]), int(item.get("seconds") or 0)))
 
-        async def _played(vid, title, dur, channel=None):
+        async def _played(vid, title, dur):
             # Autoplay only: pehle baja / queue wala gaana dobara na aaye
             for old_title, old_dur in recent:
                 if old_title and YouTube.same_title(
@@ -1469,7 +1531,7 @@ class Call:
                     finished_track.get("title", ""),
                     max_duration=max_duration,
                     is_played=_played,
-                    ctx=ctx,
+                    ctx=ctx,        # seed ka artist / lang / mood -> artist-lock chalega
                 )
         except Exception as err:
             LOGGER(__name__).warning(
@@ -1563,18 +1625,40 @@ class Call:
         if (
             allow_autoplay
             and finished_track
-            and await get_autoplay(chat_id)
+            and (await get_autoplay(chat_id) or await get_automood(chat_id))
             and await self._enqueue_autoplay_track(chat_id, finished_track)
         ):
             return False
 
-        # A manual Skip that consumes the final queued track must not
-        # disconnect the assistant. Leave playback idle and wait for the next
-        # manual request while keeping the VC session alive.
-        if chat_id in self._skip_tasks:
-            await self.idle_stream(chat_id)
+        # No verified mood match is not a reason to remove the assistant from
+        # the voice chat. Keep Auto Mood enabled and leave playback idle so a
+        # later manual request can start without requiring the assistant to rejoin.
+        if allow_autoplay and finished_track and await get_automood(chat_id):
+            _cancel_playback_watchdog(chat_id)
+            await remove_active_video_chat(chat_id)
+            await remove_active_chat(chat_id)
+            await music_off(chat_id)
+            self._active_stream_specs.pop(chat_id, None)
+            self._stream_generations.pop(chat_id, None)
+            original_chat_id = (
+                finished_track.get("chat_id", chat_id)
+                if isinstance(finished_track, dict)
+                else chat_id
+            )
+            try:
+                await app.send_message(
+                    original_chat_id,
+                    "🎵 Auto Mood: Is mood ka matching song nahi mila. "
+                    "Assistant VC mein connected rahega; koi random song nahi bajaya gaya.",
+                )
+            except Exception as err:
+                LOGGER(__name__).debug(
+                    "Unable to send Auto Mood no-match notice | chat_id=%s | %s",
+                    chat_id,
+                    err,
+                )
             LOGGER(__name__).info(
-                "Skip reached empty queue; keeping assistant in VC | chat_id=%s",
+                "Auto Mood found no verified match; keeping assistant in VC | chat_id=%s",
                 chat_id,
             )
             return True
