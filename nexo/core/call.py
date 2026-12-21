@@ -7,7 +7,7 @@ from typing import Union
 from ntgcalls import TelegramServerError
 from pyrogram import Client
 
-from nexo.utils.telegram_connection import apply_telegram_port
+from nexo.telegram_connection import apply_telegram_port
 from pyrogram.enums import ChatType
 from pyrogram.errors import ChatAdminRequired, ChatWriteForbidden, Forbidden
 import pyrogram.errors as pyrogram_errors
