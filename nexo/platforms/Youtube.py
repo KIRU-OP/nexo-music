@@ -617,7 +617,7 @@ async def search_videos_with_retry(query: str, limit: int = 1) -> list:
             last_exc = e
             if _is_proxies_incompat(e):
                 _VIDEOSSEARCH_BROKEN = True
-                logger.error(
+                logger.warning(
                     "VideosSearch client incompatibility detected; skipping retries "
                     "and using independent YouTube metadata fallbacks | reason=%s", e
                 )
@@ -2143,7 +2143,7 @@ class YouTubeAPI:
                     os.replace(temp_filepath, filepath)
                     return filepath
             except Exception as e:
-                logger.error(f"yt-dlp download failed: {str(e)}")
+                logger.warning(f"yt-dlp download failed; trying request fallback: {str(e)}")
             if os.path.exists(temp_filepath):
                 os.remove(temp_filepath)
             return None
