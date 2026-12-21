@@ -3,7 +3,7 @@ import os
 
 from pyrogram import Client
 
-from nexo.utils.telegram_connection import apply_telegram_port
+from nexo.telegram_connection import apply_telegram_port
 
 import config
 
