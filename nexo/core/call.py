@@ -85,7 +85,8 @@ from nexo.utils.autoplay_context_db import (
     detect_mood as detect_autoplay_mood,
     extract_artist as extract_autoplay_artist,
     set_context_mood as set_autoplay_context_mood,
-    recent_artists as get_recent_autoplay_artists,
+    get_automood_artists,
+    add_automood_artist,
 )
 from nexo.utils.played_db import add_played, is_played
 from nexo.utils.voiceplay_policy import should_prompt_after_track
@@ -1460,11 +1461,7 @@ class Call:
         mood_artist_history = set()
         if await get_automood(chat_id):
             try:
-                mood_artist_history = {
-                    str(name).strip().lower()
-                    for name in await get_recent_autoplay_artists(chat_id, n=60)
-                    if name
-                }
+                mood_artist_history = set(await get_automood_artists(chat_id))
             except Exception as err:
                 LOGGER(__name__).warning(
                     "Auto Mood artist history read failed | chat_id=%s | %s",
@@ -1472,7 +1469,9 @@ class Call:
                 )
             finished_artist = extract_autoplay_artist(finished_title)
             if finished_artist:
-                mood_artist_history.add(finished_artist.strip().lower())
+                finished_artist = finished_artist.strip().lower()
+                mood_artist_history.add(finished_artist)
+                await add_automood_artist(chat_id, finished_artist)
 
         async def _played(vid, title, dur, channel=None):
             # Auto Mood: ek artist ko is playback session mein dobara allow mat karo.
@@ -1558,7 +1557,9 @@ class Call:
         if await get_automood(chat_id):
             picked_artist = extract_autoplay_artist(recommendation.get("title") or "")
             if picked_artist:
-                mood_artist_history.add(picked_artist.strip().lower())
+                picked_artist = picked_artist.strip().lower()
+                mood_artist_history.add(picked_artist)
+                await add_automood_artist(chat_id, picked_artist)
         history.append(
             (recommendation["title"], int(recommendation.get("duration_sec") or 0))
         )
