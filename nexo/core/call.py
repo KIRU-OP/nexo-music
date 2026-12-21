@@ -1136,6 +1136,21 @@ class Call:
 
 
     @capture_internal_err
+    async def idle_stream(self, chat_id: int) -> None:
+        """Stop playback but keep the assistant connected to the voice chat."""
+        _cancel_playback_watchdog(chat_id)
+        await remove_active_video_chat(chat_id)
+        await remove_active_chat(chat_id)
+        await music_off(chat_id)
+        self._active_stream_specs.pop(chat_id, None)
+        self._stream_generations.pop(chat_id, None)
+        try:
+            from nexo.plugins.tools.voiceguard import stop_monitor
+            stop_monitor(chat_id)
+        except Exception:
+            LOGGER(__name__).exception("Could not idle VoiceGuard after playback stop.")
+
+    @capture_internal_err
     async def force_stop_stream(self, chat_id: int) -> None:
         self._queue_generations[chat_id] = self._queue_generations.get(chat_id, 0) + 1
         assistant = await group_assistant(self, chat_id)
@@ -1665,6 +1680,17 @@ class Call:
                 )
             LOGGER(__name__).info(
                 "Auto Mood found no verified match; keeping assistant in VC | chat_id=%s",
+                chat_id,
+            )
+            return True
+
+        # A manual Skip that consumes the final queued track must not
+        # disconnect the assistant. Leave playback idle and wait for the next
+        # manual request while keeping the VC session alive.
+        if chat_id in self._skip_tasks:
+            await self.idle_stream(chat_id)
+            LOGGER(__name__).info(
+                "Skip reached empty queue; keeping assistant in VC | chat_id=%s",
                 chat_id,
             )
             return True
