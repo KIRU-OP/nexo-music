@@ -122,7 +122,7 @@ except ImportError:  # pragma: no cover
     def llm_enabled():
         return False
 from nexo.utils.played_db import _same_song
-from config import DURATION_LIMIT, YT_API_KEY, YTPROXY_URL, ZEFRON_API_KEY, autoclean
+from config import DURATION_LIMIT, ZEFRON_API_KEY, autoclean
 
 logger = LOGGER(__name__)
 
@@ -140,8 +140,6 @@ def _worker_api_url_from_env():
 
 WORKER_FALLBACK_API_URL = _worker_api_url_from_env()
 WORKER_FALLBACK_API_KEY = os.getenv("WORKER_FALLBACK_API_KEY", "itsmesid").strip()
-YTPROXY = (YTPROXY_URL or "").strip().rstrip("/")
-YT_API_KEY = (YT_API_KEY or "").strip()
 ZEFRON_API_URL = os.getenv("ZEFRON_API_URL", "https://3-25-100-233.sslip.io").strip().rstrip("/")
 ZEFRON_META_URL = os.getenv("ZEFRON_META_URL", ZEFRON_API_URL).strip().rstrip("/")
 ZEFRON_API_KEY = (ZEFRON_API_KEY or "ZEFRONFREE761195961225J").strip()
@@ -2362,8 +2360,6 @@ class YouTubeAPI:
                 "LOCAL CACHE": "local cache",
                 "WORKER PRIMARY": "worker primary",
                 "WORKER FALLBACK": "worker fallback",
-                "XBIT FALLBACK": "xBit fallback",
-                "WORKER PRIMARY + XBIT FALLBACK": "worker primary + xBit fallback",
             }
             pretty_media = {"audio": "audio", "video": "video"}.get(media_type, media_type)
             pretty_state = "ok" if ok else "failed"
@@ -2379,24 +2375,6 @@ class YouTubeAPI:
                 media_type,
                 vid_id,
                 log_title,
-            )
-
-        def log_primary_api_issue(media_type, vid_id, message):
-            if WORKER_FALLBACK_API_URL and WORKER_FALLBACK_API_KEY:
-                logger.info(
-                    "xBit fallback API failed | media=%s | video_id=%s | title=%s | reason=%s | next=none",
-                    media_type,
-                    vid_id,
-                    log_title,
-                    message,
-                )
-                return
-            logger.warning(
-                "xBit fallback API failed | media=%s | video_id=%s | title=%s | reason=%s | next=none",
-                media_type,
-                vid_id,
-                log_title,
-                message,
             )
 
         def schedule_worker_background_cache(media, filepath, media_type, vid_id):
@@ -2726,11 +2704,6 @@ class YouTubeAPI:
                 if cached:
                     return cached, True
 
-            headers = {
-                "x-api-key": f"{YT_API_KEY}",
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
-            }
-
             worker_audio = await get_worker_fallback_links(vid_id, "mp3")
             if worker_audio:
                 worker_audio_url = worker_audio.get("play_url")
@@ -2743,62 +2716,7 @@ class YouTubeAPI:
                 if result:
                     mark_source(vid_id, "audio", "WORKER PRIMARY")
                     return result, True
-                logger.warning("Worker audio URL download failed, trying xBit fallback.")
-
-            xbit_audio_url = None
-            if YT_API_KEY and YTPROXY:
-                def fetch_xbit_audio_sync():
-                    # Keep blocking requests off the asyncio event loop. A slow
-                    # fallback API must not freeze VC playback or other chats.
-                    session = requests.Session()
-                    session.mount("http://", HTTPAdapter(max_retries=0))
-                    session.mount("https://", HTTPAdapter(max_retries=0))
-                    try:
-                        response = session.get(
-                            f"{YTPROXY}/info/{vid_id}",
-                            headers=headers,
-                            timeout=(5, 12),
-                        )
-                        response.raise_for_status()
-                        return response.json()
-                    finally:
-                        session.close()
-
-                try:
-                    song_data = await loop.run_in_executor(None, fetch_xbit_audio_sync)
-                    status = song_data.get("status") if isinstance(song_data, dict) else None
-                    if status == "success":
-                        xbit_audio_url = song_data.get("audio_url")
-                    elif status == "error":
-                        log_primary_api_issue(
-                            "audio",
-                            vid_id,
-                            song_data.get("message", "Unknown error from API."),
-                        )
-                    else:
-                        log_primary_api_issue(
-                            "audio",
-                            vid_id,
-                            "unexpected response while fetching audio",
-                        )
-                except requests.exceptions.RequestException as e:
-                    log_primary_api_issue("audio", vid_id, f"network error: {str(e)}")
-                except json.JSONDecodeError as e:
-                    log_primary_api_issue("audio", vid_id, f"invalid response: {str(e)}")
-                except Exception as e:
-                    log_primary_api_issue("audio", vid_id, str(e))
-            else:
-                logger.info("xBit fallback not configured for audio.")
-
-            if xbit_audio_url:
-                if stream and await validate_stream_source(xbit_audio_url):
-                    mark_source(vid_id, "audio", "XBIT FALLBACK")
-                    schedule_background_cache(xbit_audio_url, filepath, headers)
-                    return xbit_audio_url, False
-                result = await download_from_source(xbit_audio_url, filepath, headers)
-                if result:
-                    mark_source(vid_id, "audio", "XBIT FALLBACK")
-                    return result, True
+                logger.warning("Worker audio URL download failed; trying next fallback.")
 
             zefron_audio, zefron_direct = await download_zefron_fallback(
                 vid_id, "audio", filepath
@@ -2812,9 +2730,9 @@ class YouTubeAPI:
                 mark_source(vid_id, "audio", "YOUTUBE YT-DLP FALLBACK")
                 return fallback_file, True
 
-            mark_source(vid_id, "audio", "WORKER + XBIT + ZEFRON + YT-DLP", ok=False)
+            mark_source(vid_id, "audio", "WORKER + ZEFRON + YT-DLP", ok=False)
             logger.error(
-                "YouTube source failed | sources=worker_primary,xbit_fallback,zefron,ytdlp | media=audio | video_id=%s | title=%s",
+                "YouTube source failed | sources=worker_primary,zefron,ytdlp | media=audio | video_id=%s | title=%s",
                 vid_id,
                 log_title,
             )
@@ -2836,11 +2754,6 @@ class YouTubeAPI:
                 if cached:
                     return cached, True
 
-            headers = {
-                "x-api-key": f"{YT_API_KEY}",
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
-            }
-
             worker_video = await get_worker_fallback_links(vid_id, "mp4")
             if worker_video:
                 worker_video_url = worker_video.get("play_url")
@@ -2853,78 +2766,7 @@ class YouTubeAPI:
                 if result:
                     mark_source(vid_id, "video", "WORKER PRIMARY")
                     return result, True
-                logger.warning("Worker video URL download failed, trying xBit fallback.")
-
-            xbit_video_url = None
-            if YT_API_KEY and YTPROXY:
-                def fetch_xbit_video_sync():
-                    session = create_session()
-                    try:
-                        video_data = None
-                        last_xbit_error = None
-                        for attempt in range(1, 4):
-                            try:
-                                response = session.get(
-                                    f"{YTPROXY}/info/{vid_id}",
-                                    headers=headers,
-                                    timeout=(8, 25),
-                                )
-                                response.raise_for_status()
-                                video_data = response.json()
-                                if not isinstance(video_data, dict):
-                                    raise ValueError("xBit returned a non-object JSON response")
-                                break
-                            except (requests.exceptions.RequestException, ValueError) as exc:
-                                last_xbit_error = exc
-                                logger.warning(
-                                    "xBit video lookup retry | video_id=%s | attempt=%s/3 | reason=%s",
-                                    vid_id,
-                                    attempt,
-                                    exc,
-                                )
-                                if attempt < 3:
-                                    time.sleep(0.7 * attempt)
-                        if video_data is None:
-                            raise RuntimeError(
-                                f"xBit lookup failed after 3 attempts: {last_xbit_error}"
-                            )
-                        return video_data
-                    finally:
-                        session.close()
-
-                try:
-                    video_data = await loop.run_in_executor(None, fetch_xbit_video_sync)
-                    status = video_data.get("status")
-                    if status == "success":
-                        xbit_video_url = video_data.get("video_url")
-                    elif status == "error":
-                        log_primary_api_issue(
-                            "video", vid_id,
-                            video_data.get("message", "Unknown error from API."),
-                        )
-                    else:
-                        log_primary_api_issue(
-                            "video", vid_id,
-                            "unexpected response while fetching video",
-                        )
-                except requests.exceptions.RequestException as e:
-                    log_primary_api_issue("video", vid_id, f"network error: {str(e)}")
-                except json.JSONDecodeError as e:
-                    log_primary_api_issue("video", vid_id, f"invalid response: {str(e)}")
-                except Exception as e:
-                    log_primary_api_issue("video", vid_id, str(e))
-            else:
-                logger.info("xBit fallback not configured for video.")
-
-            if xbit_video_url:
-                if stream and await validate_stream_source(xbit_video_url):
-                    mark_source(vid_id, "video", "XBIT FALLBACK")
-                    schedule_background_cache(xbit_video_url, filepath, headers)
-                    return xbit_video_url, False
-                result = await download_from_source(xbit_video_url, filepath, headers)
-                if result:
-                    mark_source(vid_id, "video", "XBIT FALLBACK")
-                    return result, True
+                logger.warning("Worker video URL download failed; trying next fallback.")
 
             zefron_video, zefron_direct = await download_zefron_fallback(
                 vid_id, "video", filepath
@@ -2938,9 +2780,9 @@ class YouTubeAPI:
                 mark_source(vid_id, "video", "YOUTUBE YT-DLP FALLBACK")
                 return fallback_file, True
 
-            mark_source(vid_id, "video", "WORKER + XBIT + ZEFRON + YT-DLP", ok=False)
+            mark_source(vid_id, "video", "WORKER + ZEFRON + YT-DLP", ok=False)
             logger.error(
-                "YouTube source failed | sources=worker_primary,xbit_fallback,zefron,ytdlp | media=video | video_id=%s | title=%s",
+                "YouTube source failed | sources=worker_primary,zefron,ytdlp | media=video | video_id=%s | title=%s",
                 vid_id,
                 log_title,
             )
