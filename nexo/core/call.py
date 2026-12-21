@@ -1555,7 +1555,9 @@ class Call:
             return False
 
         if await get_automood(chat_id):
-            picked_artist = extract_autoplay_artist(recommendation.get("title") or "")
+            picked_artist = extract_autoplay_artist(
+                f"{recommendation.get('title') or ''} {recommendation.get('_channel') or ''}"
+            )
             if picked_artist:
                 picked_artist = picked_artist.strip().lower()
                 mood_artist_history.add(picked_artist)
