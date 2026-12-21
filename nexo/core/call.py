@@ -1201,7 +1201,29 @@ class Call:
     async def skip_stream(self, chat_id: int, link: str, video: Union[bool, str] = None, image: Union[bool, str] = None) -> None:
         assistant = await group_assistant(self, chat_id)
         stream = dynamic_media_stream(path=link, video=bool(video))
-        await self._play_stream(assistant, chat_id, stream)
+        try:
+            await self._play_stream(assistant, chat_id, stream)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            LOGGER(__name__).exception(
+                "Stream switch failed; retrying after pausing the previous stream | chat_id=%s",
+                chat_id,
+            )
+            # PyTgCalls can reject a replacement while the previous media
+            # source is still active. Pause it (without leaving the VC), then
+            # retry the new source through the normal serialized play path.
+            try:
+                await assistant.pause(chat_id)
+            except (NotInCallError, NoActiveGroupCall):
+                pass
+            except Exception:
+                LOGGER(__name__).warning(
+                    "Could not pause previous stream before retry | chat_id=%s",
+                    chat_id,
+                    exc_info=True,
+                )
+            await self._play_stream(assistant, chat_id, stream)
         self._schedule_playback_watchdog(assistant, chat_id)
 
     @capture_internal_err
