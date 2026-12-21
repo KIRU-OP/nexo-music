@@ -7,7 +7,7 @@ from pyrogram.enums import ChatMemberStatus
 from pyrogram.session.auth import Auth
 from pyrogram.storage.sqlite_storage import PROD, TEST
 
-from nexo.telegram_connection import get_telegram_port
+from nexo.telegram_connection import apply_telegram_port, get_telegram_port
 
 import config
 from ..logging import LOGGER
@@ -24,6 +24,8 @@ class JARVIS(Client):
             workers=max(4, int(os.getenv("NEXO_BOT_WORKERS", str(min(16, max(4, (os.cpu_count() or 4) // 2)))))),
             max_concurrent_transmissions=max(1, int(os.getenv("NEXO_MAX_CONCURRENT_TRANSMISSIONS", "4"))),
         )
+        # Apply the same transport port to auxiliary media-DC sessions (uploads/downloads).
+        apply_telegram_port(self)
         self._login_dc = int(os.getenv("BOT_LOGIN_DC", "5"))
         self._login_attempts = max(1, int(os.getenv("BOT_LOGIN_ATTEMPTS", "3")))
         self._login_retry_delay = max(
