@@ -287,7 +287,7 @@ async def handle_skip_replay(callback: CallbackQuery, _, chat_id: int, command: 
                     _["admin_6"].format(user_mention, callback.message.chat.title),
                     reply_markup=close_markup(_)
                 )
-                return await JARVIS.stop_stream(chat_id)
+                return await JARVIS.idle_stream(chat_id)
         except Exception:
             try:
                 await _safe_edit_callback_message(callback, text_msg)
@@ -296,7 +296,7 @@ async def handle_skip_replay(callback: CallbackQuery, _, chat_id: int, command: 
                     _["admin_6"].format(user_mention, callback.message.chat.title),
                     reply_markup=close_markup(_)
                 )
-                return await JARVIS.stop_stream(chat_id)
+                return await JARVIS.idle_stream(chat_id)
             except Exception:
                 return
     else:
