@@ -53,7 +53,7 @@ LANG_TITLE_INDICATORS = {
 INCOMPATIBLE_LANGS = {
     "hindi":    ["bhojpuri", "haryanvi", "gujarati", "tamil", "telugu", "bengali", "marathi"],
     "punjabi":  ["bhojpuri", "haryanvi", "tamil", "telugu", "bengali"],
-    "bhojpuri": ["punjabi", "haryanvi", "tamil", "telugu", "bengali", "gujarati", "english"],
+    "bhojpuri": ["hindi", "punjabi", "haryanvi", "tamil", "telugu", "bengali", "gujarati", "english"],
     "haryanvi": ["bhojpuri", "punjabi", "tamil", "telugu", "bengali", "gujarati"],
     "tamil":    ["hindi", "punjabi", "bhojpuri", "haryanvi", "telugu", "bengali"],
     "telugu":   ["hindi", "punjabi", "bhojpuri", "haryanvi", "tamil", "bengali"],

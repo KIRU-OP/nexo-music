@@ -71,7 +71,7 @@ except ImportError:  # pragma: no cover
         return False
 try:   # language lock + mood (autoplay_context_db v2.3+). Purana module ho to bina lock ke chalta hai.
     from nexo.utils.autoplay_context_db import (
-        STRICT_LANG as _STRICT_LANG,
+        STRICT_LANGS as _STRICT_LANG,
         classify_song,
         detect_language,
         dominant_mood,
@@ -1462,8 +1462,8 @@ class YouTubeAPI:
                     continue
                 # LANGUAGE LOCK: Bhojpuri seed par sirf Bhojpuri (Hindi/Marathi/English... kabhi nahi)
                 lm = language_match(seed_lang, formatted["title"], ch_name) if seed_lang else 1
-                if art_hit and lm < 0:
-                    lm = 0       # artist ka apna gaana -- title mein language ka naam hone par bhi reject nahi
+                if art_hit and lm < 0 and seed_lang != "bhojpuri":
+                    lm = 0       # Bhojpuri language lock ko artist match bhi bypass nahi karega
                 if lm < 0:
                     logger.info("Autoplay skip (language %s nahi): %s", seed_lang, formatted["title"])
                     continue
