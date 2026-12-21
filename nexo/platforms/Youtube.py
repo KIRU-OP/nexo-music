@@ -1290,9 +1290,8 @@ class YouTubeAPI:
         c = ctx or {}
         seed_lang = normalize_lang(lang) if lang else (c.get("lang") or None)
         seed_mood = mood or c.get("mood") or None
-        mood_only = bool(c.get("mood_only"))
-        seed_artist = "" if mood_only else (c.get("artist") or "").strip()
-        if not mood_only and not seed_artist and _resolve_artist is not None:
+        seed_artist = (c.get("artist") or "").strip()
+        if not seed_artist and _resolve_artist is not None:
             try:   # seed ke title / channel se artist (ctx save nahi hua ho tab bhi)
                 seed_artist = _resolve_artist(title, channel or seed_channel_from(await get_first())) or ""
             except Exception as err:
@@ -1468,25 +1467,10 @@ class YouTubeAPI:
                 if lm < 0:
                     logger.info("Autoplay skip (language %s nahi): %s", seed_lang, formatted["title"])
                     continue
-                # Auto Mood is a hard lock in both mood-only and combined
-                # Auto Play + Auto Mood modes. Artist attribution must not
-                # bypass the selected mood.
-                if seed_mood and seed_mood != "normal":
-                    # Search query already targets the selected mood. Do not
-                    # require the mood word to appear in every song title:
-                    # most Hindi/Bhojpuri songs are not tagged that way.
-                    # Reject only a candidate explicitly classified as a
-                    # different emotional mood; exact mood hits rank higher.
-                    mood_matches = mood_ok(
-                        seed_mood, formatted["title"], ch_name
-                    )
-                    if not mood_matches:
-                        logger.info(
-                            "Autoplay skip (mood %s mismatch/unverified): %s",
-                            seed_mood,
-                            formatted["title"],
-                        )
-                        continue
+                # MOOD: doosre mood ka gaana nahi (sad -> sad, romantic -> romantic)
+                if seed_mood and not art_hit and not mood_ok(seed_mood, formatted["title"], ch_name):
+                    logger.info("Autoplay skip (mood %s nahi): %s", seed_mood, formatted["title"])
+                    continue
                 # pool ke andar bhi ek gaana ek hi baar (alag upload / lyrics version nahi)
                 if any(
                     _same_title(formatted["title"], t, formatted["duration_sec"], d)
