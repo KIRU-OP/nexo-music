@@ -1137,8 +1137,20 @@ class Call:
 
     @capture_internal_err
     async def idle_stream(self, chat_id: int) -> None:
-        """Stop playback but keep the assistant connected to the voice chat."""
+        """Stop the current media stream but keep the assistant in the voice chat."""
         _cancel_playback_watchdog(chat_id)
+        assistant = await group_assistant(self, chat_id)
+        try:
+            # PyTgCalls.stop ends the media stream without leaving the group call.
+            await assistant.stop(chat_id)
+        except (NotInCallError, NoActiveGroupCall):
+            pass
+        except Exception:
+            LOGGER(__name__).exception(
+                "Could not stop media stream while keeping assistant in VC | chat_id=%s",
+                chat_id,
+            )
+            raise
         await remove_active_video_chat(chat_id)
         await remove_active_chat(chat_id)
         await music_off(chat_id)
