@@ -1451,7 +1451,7 @@ class YouTubeAPI:
                     logger.info("Autoplay skip (same song): %s", formatted["title"])
                     continue
                 if is_played and await is_played(
-                    formatted["vidid"], formatted["title"], formatted["duration_sec"]
+                    formatted["vidid"], formatted["title"], formatted["duration_sec"], ch_name
                 ):
                     logger.info("Autoplay skip (already played): %s", formatted["title"])
                     continue
@@ -1746,7 +1746,7 @@ class YouTubeAPI:
                 if not formatted:
                     continue
                 if is_played and await is_played(
-                    formatted["vidid"], formatted["title"], formatted["duration_sec"]
+                    formatted["vidid"], formatted["title"], formatted["duration_sec"], ch_name
                 ):
                     logger.info("Autoplay skip (already played): %s", formatted["title"])
                     continue
