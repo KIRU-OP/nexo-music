@@ -3,6 +3,8 @@ import os
 
 from pyrogram import Client
 
+from nexo.utils.telegram_connection import apply_telegram_port
+
 import config
 
 from ..logging import LOGGER
@@ -77,6 +79,9 @@ class Userbot:
             no_updates=True,
             workers=max(2, int(os.getenv("NEXO_ASSISTANT_WORKERS", "4"))),
         )
+
+        for client in (self.one, self.two, self.three, self.four, self.five):
+            apply_telegram_port(client)
 
     async def start_assistant(self, client: Client, index: int):
         string_attr = [
