@@ -6,7 +6,7 @@ import unicodedata
 
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps
 from pyrogram import enums, filters
-from pyrogram.errors import TopicClosed
+from pyrogram.errors import ChatWriteForbidden, TopicClosed
 from pyrogram.types import (
     ChatMemberUpdated,
     InlineKeyboardButton,
@@ -317,7 +317,8 @@ async def welcome(client, update: ChatMemberUpdated):
             except Exception:
                 pass
 
-    except TopicClosed:
+    except (ChatWriteForbidden, TopicClosed):
+        LOGGER.info("Welcome skipped in chat %s: bot cannot write in this chat", cid)
         return
     except Exception:
         LOGGER.exception("Welcome card failed in chat %s", cid)
