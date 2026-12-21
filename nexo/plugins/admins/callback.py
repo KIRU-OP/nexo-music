@@ -358,7 +358,7 @@ async def handle_skip_replay(callback: CallbackQuery, _, chat_id: int, command: 
         await _safe_edit_callback_message(callback, text_msg, reply_markup=close_markup(_))
 
     elif "vid_" in queued:
-        mystic = await callback.message.reply_text(_["call_7"], disable_web_page_preview=True)
+        mystic = await callback.message.reply_text(_["call_7"])
         try:
             file_path, direct = await YouTube.download(
                 videoid,
