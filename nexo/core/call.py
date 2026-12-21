@@ -85,6 +85,7 @@ from nexo.utils.autoplay_context_db import (
     detect_mood as detect_autoplay_mood,
     extract_artist as extract_autoplay_artist,
     set_context_mood as set_autoplay_context_mood,
+    recent_artists as get_recent_autoplay_artists,
 )
 from nexo.utils.played_db import add_played, is_played
 from nexo.utils.voiceplay_policy import should_prompt_after_track
@@ -198,7 +199,7 @@ async def _record_played(chat_id: int, track: dict) -> None:
             await note_autoplay_seed(
                 chat_id, vid, track.get("title"),
                 autoplayed=str(track.get("by") or "") == "Autoplay",
-                record=False,
+                record=True,
             )
         except Exception as err:
             LOGGER(__name__).warning("autoplay seed save failed | chat_id=%s | %s", chat_id, err)
@@ -1404,7 +1405,6 @@ class Call:
         try:
             if await get_automood(chat_id):
                 ctx = dict(ctx or {})
-                auto_play_enabled = await get_autoplay(chat_id)
                 mood = (
                     ctx.get("mood")
                     if ctx.get("mood_only") and ctx.get("mood")
@@ -1415,28 +1415,19 @@ class Call:
                     # strict mood keyword filter for otherwise valid songs.
                     mood = None
 
-                # Mood-only mode: any artist is allowed, but language + mood stay fixed.
-                # Both modes: keep the original artist/core as well as language + mood.
-                artist = (
-                    ctx.get("artist")
-                    or ctx.get("core")
-                    or ctx.get("ignore")
-                    or extract_autoplay_artist(finished_track.get("title") or "")
-                    if auto_play_enabled else ""
-                )
-                await set_autoplay_context_mood(
-                    chat_id, mood, mood_only=not auto_play_enabled
-                )
+                # Auto Mood keeps language + mood/category, never pins playback
+                # to the seed singer. A singer may appear only once per session.
+                await set_autoplay_context_mood(chat_id, mood, mood_only=True)
                 ctx.update(
                     {
                         "kind": "song",
-                        "artist": artist,
-                        "core": artist if auto_play_enabled else "",
-                        "ignore": artist if auto_play_enabled else "",
+                        "artist": "",
+                        "core": "",
+                        "ignore": "",
                         "search": "",
                         "query": "",
                         "mood": mood,
-                        "mood_only": not auto_play_enabled,
+                        "mood_only": True,
                     }
                 )
                 LOGGER(__name__).info(
@@ -1466,7 +1457,35 @@ class Call:
             if isinstance(item, dict) and item.get("title"):
                 recent.append((str(item["title"]), int(item.get("seconds") or 0)))
 
-        async def _played(vid, title, dur):
+        mood_artist_history = set()
+        if await get_automood(chat_id):
+            try:
+                mood_artist_history = {
+                    str(name).strip().lower()
+                    for name in await get_recent_autoplay_artists(chat_id, n=60)
+                    if name
+                }
+            except Exception as err:
+                LOGGER(__name__).warning(
+                    "Auto Mood artist history read failed | chat_id=%s | %s",
+                    chat_id, err,
+                )
+            finished_artist = extract_autoplay_artist(finished_title)
+            if finished_artist:
+                mood_artist_history.add(finished_artist.strip().lower())
+
+        async def _played(vid, title, dur, channel=None):
+            # Auto Mood: ek artist ko is playback session mein dobara allow mat karo.
+            if await get_automood(chat_id):
+                candidate_artist = extract_autoplay_artist(
+                    f"{title or ''} {channel or ''}"
+                )
+                if candidate_artist and candidate_artist.strip().lower() in mood_artist_history:
+                    LOGGER(__name__).info(
+                        "Auto Mood skip (artist already played): %s | %s",
+                        candidate_artist, title,
+                    )
+                    return True
             # Autoplay only: pehle baja / queue wala gaana dobara na aaye
             for old_title, old_dur in recent:
                 if old_title and YouTube.same_title(
@@ -1536,6 +1555,10 @@ class Call:
             )
             return False
 
+        if await get_automood(chat_id):
+            picked_artist = extract_autoplay_artist(recommendation.get("title") or "")
+            if picked_artist:
+                mood_artist_history.add(picked_artist.strip().lower())
         history.append(
             (recommendation["title"], int(recommendation.get("duration_sec") or 0))
         )
