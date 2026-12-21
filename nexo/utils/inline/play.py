@@ -352,7 +352,10 @@ def _register_automood_callback():
             ]
             await query.message.edit_reply_markup(InlineKeyboardMarkup(rows))
         except Exception as e:
-            LOGGER.warning("Auto Mood keyboard edit failed: %s", e)
+            # Telegram returns MESSAGE_NOT_MODIFIED when the button already
+            # displays the requested state; this is harmless and not a failure.
+            if "MESSAGE_NOT_MODIFIED" not in str(e):
+                LOGGER.warning("Auto Mood keyboard edit failed: %s", e)
         query.stop_propagation()
 
 
