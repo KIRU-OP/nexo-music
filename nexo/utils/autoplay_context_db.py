@@ -1614,7 +1614,8 @@ def normalize_lang(x: Optional[str]) -> Optional[str]:
 # Bhojpuri gaano ke title mein aane wale pakke shabd (jab "bhojpuri" likha na ho)
 _BHOJPURI_WORDS = [
     "lagelu", "lagela", "lagelee", "kailu", "bhatar", "bhatara", "hamar", "hamaar",
-    "tohar", "tohaar", "chhauri", "chhaura", "devarwa", "balamua", "piyawa", "sejiya", "sejia", "labar",
+    "tohar", "tohaar", "tohre", "chhauri", "chhaura", "devarwa", "balamua", "piyawa",
+    "sejiya", "sejia", "labar", "deham", "dehab", "jila jaam",
 ]
 # Jude hue likhe naam bhi pakdo: "HamarBhojpuri", "भोजपुरी" (unidecode -> bhojpurii)
 _COMPACT_LANG_TAGS = {

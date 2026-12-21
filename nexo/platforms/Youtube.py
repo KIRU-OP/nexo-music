@@ -1269,6 +1269,17 @@ class YouTubeAPI:
                 logger.warning("Autoplay yt-dlp search failed for %s: %s", text, err)
                 return []
 
+        async def search_ytmusic(text: str, limit: int = 20) -> list:
+            """Auto Mood ke liye YouTube Music catalog se metadata-only candidates."""
+            try:
+                loop = asyncio.get_running_loop()
+                return await loop.run_in_executor(
+                    None, _ytmusic_lookup_sync, text, min(limit, 20)
+                )
+            except Exception as err:
+                logger.warning("Auto Mood YouTube Music search failed | query=%r | %s", text, err)
+                return []
+
         first_cache: dict = {}
 
         async def get_first() -> list:
@@ -1334,6 +1345,38 @@ class YouTubeAPI:
             return text
 
         async def candidate_stream():
+            # Auto Mood uses YouTube Music for every language/mood combination.
+            # Do not fall back to broad YouTube search here: that can mix languages
+            # and silently break the selected mood.
+            if c.get("automood_active"):
+                lang_query = (seed_lang or "").strip()
+                mood_query = (seed_mood or "").strip()
+                ytmusic_queries = []
+                if seed_artist:
+                    if lang_query and mood_query:
+                        ytmusic_queries.append(
+                            f"{seed_artist} {lang_query} {mood_query} songs"
+                        )
+                    elif lang_query:
+                        ytmusic_queries.append(f"{seed_artist} {lang_query} songs")
+                if lang_query and mood_query:
+                    ytmusic_queries.extend([
+                        f"{lang_query} {mood_query} songs",
+                        f"{mood_query} {lang_query} music",
+                    ])
+                elif lang_query:
+                    ytmusic_queries.extend([
+                        f"{lang_query} official songs",
+                        f"{lang_query} popular songs",
+                    ])
+                elif mood_query:
+                    ytmusic_queries.append(f"{mood_query} songs")
+                # Keep query order stable and avoid duplicate API calls.
+                for text in dict.fromkeys(q.strip() for q in ytmusic_queries if q.strip()):
+                    for result in await search_ytmusic(text):
+                        yield result
+                return
+
             # 0) ARTIST-LOCK: seed ke artist ke hi gaane pehle (Hindi / dusre artist par switch nahi)
             if seed_artist:
                 art_qs = build_artist_queries(seed_artist, seed_lang or "")
@@ -1464,8 +1507,14 @@ class YouTubeAPI:
                 lm = language_match(seed_lang, formatted["title"], ch_name) if seed_lang else 1
                 if art_hit and lm < 0 and seed_lang != "bhojpuri":
                     lm = 0       # Bhojpuri language lock ko artist match bhi bypass nahi karega
-                if lm < 0:
-                    logger.info("Autoplay skip (language %s nahi): %s", seed_lang, formatted["title"])
+                if lm < 0 or (
+                    c.get("automood_active") and seed_lang and lm != 1
+                ):
+                    logger.info(
+                        "Autoplay skip (language %s mismatch/unconfirmed): %s",
+                        seed_lang,
+                        formatted["title"],
+                    )
                     continue
                 # Auto Mood is a hard lock in both mood-only and combined
                 # Auto Play + Auto Mood modes. Artist attribution must not

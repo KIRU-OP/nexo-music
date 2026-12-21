@@ -1465,6 +1465,7 @@ class Call:
                         "query": "",
                         "mood": mood,
                         "mood_only": not auto_play_enabled,
+                        "automood_active": True,
                     }
                 )
                 LOGGER(__name__).info(
