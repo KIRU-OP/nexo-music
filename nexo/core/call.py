@@ -6,6 +6,8 @@ from typing import Union
 
 from ntgcalls import TelegramServerError
 from pyrogram import Client
+
+from nexo.utils.telegram_connection import apply_telegram_port
 from pyrogram.enums import ChatType
 from pyrogram.errors import ChatAdminRequired, ChatWriteForbidden, Forbidden
 import pyrogram.errors as pyrogram_errors
@@ -282,6 +284,10 @@ class Call:
             "VivaanXAssis5", config.API_ID, config.API_HASH, session_string=config.STRING5
         ) if config.STRING5 else None
         self.five = PyTgCalls(self.userbot5) if self.userbot5 else None
+
+        for client in (self.userbot1, self.userbot2, self.userbot3, self.userbot4, self.userbot5):
+            if client is not None:
+                apply_telegram_port(client)
 
         self.active_calls: set[int] = set()
         self._stream_locks: dict[int, asyncio.Lock] = {}
