@@ -7,7 +7,7 @@ from pyrogram.enums import ChatMemberStatus
 from pyrogram.session.auth import Auth
 from pyrogram.storage.sqlite_storage import PROD, TEST
 
-from nexo.utils.telegram_connection import get_telegram_port
+from nexo.telegram_connection import get_telegram_port
 
 import config
 from ..logging import LOGGER
