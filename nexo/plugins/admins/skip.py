@@ -61,7 +61,7 @@ async def skip(cli, message: Message, _, chat_id):
                                         ),
                                         reply_markup=close_markup(_),
                                     )
-                                    await JARVIS.stop_stream(chat_id)
+                                    await JARVIS.idle_stream(chat_id)
                                 except:
                                     return
                                 break
@@ -88,7 +88,7 @@ async def skip(cli, message: Message, _, chat_id):
                     reply_markup=close_markup(_),
                 )
                 try:
-                    return await JARVIS.stop_stream(chat_id)
+                    return await JARVIS.idle_stream(chat_id)
                 except:
                     return
         except:
@@ -99,7 +99,7 @@ async def skip(cli, message: Message, _, chat_id):
                     ),
                     reply_markup=close_markup(_),
                 )
-                return await JARVIS.stop_stream(chat_id)
+                return await JARVIS.idle_stream(chat_id)
             except:
                 return
     queued = check[0]["file"]
