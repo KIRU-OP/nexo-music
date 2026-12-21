@@ -1141,8 +1141,9 @@ class Call:
         _cancel_playback_watchdog(chat_id)
         assistant = await group_assistant(self, chat_id)
         try:
-            # PyTgCalls.stop ends the media stream without leaving the group call.
-            await assistant.stop(chat_id)
+            # PyTgCalls 2.3.3 exposes pause(), not stop(). Pause media
+            # playback while keeping the assistant connected to the group call.
+            await assistant.pause(chat_id)
         except (NotInCallError, NoActiveGroupCall):
             pass
         except Exception:
