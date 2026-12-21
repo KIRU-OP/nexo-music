@@ -1479,7 +1479,12 @@ class Call:
                 candidate_artist = extract_autoplay_artist(
                     f"{title or ''} {channel or ''}"
                 )
-                if candidate_artist and candidate_artist.strip().lower() in mood_artist_history:
+                if not candidate_artist:
+                    LOGGER(__name__).info(
+                        "Auto Mood skip (artist could not be verified): %s", title
+                    )
+                    return True
+                if candidate_artist.strip().lower() in mood_artist_history:
                     LOGGER(__name__).info(
                         "Auto Mood skip (artist already played): %s | %s",
                         candidate_artist, title,
