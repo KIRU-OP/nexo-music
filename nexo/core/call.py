@@ -1366,11 +1366,9 @@ class Call:
                 autoend[chat_id] = datetime.now() + timedelta(minutes=1)
 
     async def _enqueue_autoplay_track(self, chat_id: int, finished_track: dict) -> bool:
-        # Auto Mood is independent from the Auto Play toggle. When Auto Mood
-        # is enabled, keep the selected mood running even if Auto Play is off.
-        if not finished_track or not (
-            await get_autoplay(chat_id) or await get_automood(chat_id)
-        ):
+        # Auto Mood changes autoplay selection only when both controls are ON.
+        # Turning Auto Play OFF must not change the saved Auto Mood toggle.
+        if not finished_track or not await get_autoplay(chat_id):
             return False
         if not await self._allow_autoplay_for_vc_state(chat_id):
             LOGGER(__name__).info(
@@ -1628,7 +1626,7 @@ class Call:
         if (
             allow_autoplay
             and finished_track
-            and (await get_autoplay(chat_id) or await get_automood(chat_id))
+            and await get_autoplay(chat_id)
             and await self._enqueue_autoplay_track(chat_id, finished_track)
         ):
             return False
@@ -1636,7 +1634,12 @@ class Call:
         # No verified mood match is not a reason to remove the assistant from
         # the voice chat. Keep Auto Mood enabled and leave playback idle so a
         # later manual request can start without requiring the assistant to rejoin.
-        if allow_autoplay and finished_track and await get_automood(chat_id):
+        if (
+            allow_autoplay
+            and finished_track
+            and await get_autoplay(chat_id)
+            and await get_automood(chat_id)
+        ):
             _cancel_playback_watchdog(chat_id)
             await remove_active_video_chat(chat_id)
             await remove_active_chat(chat_id)
