@@ -28,6 +28,7 @@ pyfiglet
 pyshorteners
 python-dotenv
 python-whois
+pydub
 pyyaml
 qrcode
 requests
