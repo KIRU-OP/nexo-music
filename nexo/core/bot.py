@@ -7,6 +7,8 @@ from pyrogram.enums import ChatMemberStatus
 from pyrogram.session.auth import Auth
 from pyrogram.storage.sqlite_storage import PROD, TEST
 
+from nexo.utils.telegram_connection import get_telegram_port
+
 import config
 from ..logging import LOGGER
 
@@ -53,7 +55,7 @@ class JARVIS(Client):
 
             dc_servers = TEST if self.test_mode else PROD
             server_address = dc_servers[self._login_dc]
-            port = 80 if self.test_mode else 443
+            port = get_telegram_port(test_mode=self.test_mode)
 
             await self.storage.api_id(self.api_id)
             await self.storage.dc_id(self._login_dc)
