@@ -1450,6 +1450,7 @@ class YouTubeAPI:
                 if is_seed_song(formatted["vidid"], formatted["title"], formatted["duration_sec"]):
                     logger.info("Autoplay skip (same song): %s", formatted["title"])
                     continue
+                formatted["_channel"] = ch_name or ""
                 if is_played and await is_played(
                     formatted["vidid"], formatted["title"], formatted["duration_sec"], ch_name
                 ):
@@ -1745,6 +1746,7 @@ class YouTubeAPI:
                 formatted = self._format_autoplay_candidate(r, current_videoid, max_duration)
                 if not formatted:
                     continue
+                formatted["_channel"] = ch_name or ""
                 if is_played and await is_played(
                     formatted["vidid"], formatted["title"], formatted["duration_sec"], ch_name
                 ):
