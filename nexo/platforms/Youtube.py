@@ -690,6 +690,10 @@ WORKER_FALLBACK_API_RETRY_DELAY_MS = min(
     5000,
     max(0, int_env("WORKER_FALLBACK_API_RETRY_DELAY_MS", 1000)),
 )
+WORKER_FALLBACK_API_TIMEOUT_COOLDOWN = max(
+    15, int_env("WORKER_FALLBACK_API_TIMEOUT_COOLDOWN", 60)
+)
+_WORKER_FALLBACK_API_COOLDOWNS = {}
 
 def build_yt_dlp_args(args: list[str]) -> list[str]:
     return list(args)
@@ -2450,6 +2454,14 @@ class YouTubeAPI:
                 # Do not use the shared retry adapter for a fallback request.
                 session = requests.Session()
                 for base_url in api_urls:
+                    cooldown_until = _WORKER_FALLBACK_API_COOLDOWNS.get(base_url, 0)
+                    if cooldown_until > time.monotonic():
+                        logger.debug(
+                            "Worker fallback endpoint cooling down | endpoint=%s | remaining=%.1fs",
+                            base_url,
+                            cooldown_until - time.monotonic(),
+                        )
+                        continue
                     api_url = f"{base_url}/api"
                     try:
                         response = None
@@ -2511,6 +2523,23 @@ class YouTubeAPI:
                             media.get("cache_key") or "-",
                         )
                         return media
+                    except requests.exceptions.Timeout as exc:
+                        # This worker is optional. Avoid waiting on the same
+                        # unresponsive endpoint for every subsequent song;
+                        # the independent metadata/media providers continue.
+                        _WORKER_FALLBACK_API_COOLDOWNS[base_url] = (
+                            time.monotonic() + WORKER_FALLBACK_API_TIMEOUT_COOLDOWN
+                        )
+                        logger.info(
+                            "Worker fallback timed out; endpoint cooling down | endpoint=%s | "
+                            "format=%s | video_id=%s | cooldown=%ss | reason=%s",
+                            base_url,
+                            media_format,
+                            vid_id,
+                            WORKER_FALLBACK_API_TIMEOUT_COOLDOWN,
+                            exc,
+                        )
+                        continue
                     except Exception as exc:
                         logger.warning(
                             "Worker fallback API request failed | endpoint=%s | format=%s | "
