@@ -120,7 +120,61 @@ docker build -t nexo-music .
 docker run -d --name nexo-music --restart unless-stopped --env-file .env nexo-music
 ```
 
-**Linux VPS:** Configure `.env` and run `bash start` from the project directory. Use a suitable process manager if automatic restart after a server reboot is required.
+### Ubuntu / Debian VPS setup
+
+Run each step in order after connecting to your VPS over SSH.
+
+**1. Update system packages**
+
+```bash
+sudo apt update && sudo apt upgrade -y
+```
+
+**2. Install required packages**
+
+```bash
+sudo apt install -y git ffmpeg python3 python3-venv python3-pip
+```
+
+**3. Clone NEXO MUSIC**
+
+```bash
+git clone https://github.com/KIRU-OP/nexo-music.git
+cd nexo-music
+```
+
+**4. Create and activate a virtual environment**
+
+```bash
+python3 -m venv venv
+source venv/bin/activate
+```
+
+**5. Install project dependencies**
+
+```bash
+python -m pip install --upgrade pip setuptools wheel
+python -m pip install -r requirements.txt
+```
+
+**6. Create the configuration file**
+
+```bash
+cp sample.env .env
+nano .env
+```
+
+Fill in the required Telegram, assistant-session, and MongoDB values, then save the file. Keep these credentials private.
+
+**7. Start the bot**
+
+```bash
+bash start
+```
+
+Keep the process running in your VPS session or configure a service manager to manage it. For startup errors, check the terminal output and the [Troubleshooting](#troubleshooting) guidance if available.
+
+**Note:** Use a Python version supported by the current project dependencies. The repository Dockerfile is based on Python 3.12; check dependency compatibility before choosing a different interpreter.
 
 ## Project structure
 
