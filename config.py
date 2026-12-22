@@ -13,6 +13,13 @@ BOT_TOKEN = getenv("BOT_TOKEN")
 
 OWNER_ID = int(getenv("OWNER_ID", ""))
 OWNER_USERNAME = getenv("OWNER_USERNAME", "")
+# Prefer the public username; fall back to the numeric owner ID.
+OWNER_PROFILE_URL = (
+    f"https://t.me/{OWNER_USERNAME.strip().lstrip('@')}"
+    if OWNER_USERNAME.strip()
+    else None
+)
+OWNER_PROFILE_ID = OWNER_ID if not OWNER_PROFILE_URL else None
 BOT_USERNAME = getenv("BOT_USERNAME", "")
 BOT_NAME = getenv("BOT_NAME", "˹♪")
 ASSUSERNAME = getenv("ASSUSERNAME", "")
