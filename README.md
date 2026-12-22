@@ -1,84 +1,109 @@
-# NEXO MUSIC
+<!-- NEXO MUSIC | Professional README -->
 
-NEXO MUSIC is a Telegram group voice-chat music bot written in Python. It combines Telegram bot commands, assistant sessions, voice-chat streaming, media integrations, and database-backed features.
+<div align="center">
 
-This README focuses on **how to install, configure, run, and understand the project**. Commands and terminal output below are examples; actual logs can differ by host and enabled integrations.
+<img src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=700&size=27&pause=900&color=7C3AED&center=true&vCenter=true&width=650&lines=NEXO+MUSIC;Telegram+Voice+Chat+Music+Bot;Built+for+your+community." alt="NEXO MUSIC animated heading" />
 
-## Contents
+<p><strong>A powerful, self-hosted music experience for Telegram group voice chats.</strong></p>
 
-- [Project overview](#project-overview)
-- [How it works](#how-it-works)
-- [Requirements](#requirements)
-- [Installation](#installation)
-- [Environment configuration](#environment-configuration)
-- [Run the bot](#run-the-bot)
-- [Docker](#docker)
-- [Commands](#commands)
-- [Project structure](#project-structure)
-- [Troubleshooting](#troubleshooting)
-- [Security](#security)
+<p>
+  <a href="https://github.com/KIRU-OP/nexo-music/stargazers"><img src="https://img.shields.io/github/stars/KIRU-OP/nexo-music?style=for-the-badge&logo=github&color=7c3aed" alt="Stars"></a>
+  <a href="https://github.com/KIRU-OP/nexo-music/network/members"><img src="https://img.shields.io/github/forks/KIRU-OP/nexo-music?style=for-the-badge&logo=github&color=2563eb" alt="Forks"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/KIRU-OP/nexo-music?style=for-the-badge&color=16a34a" alt="License"></a>
+  <img src="https://img.shields.io/badge/Python-3.12%2B-3776ab?style=for-the-badge&logo=python&logoColor=white" alt="Python">
+</p>
 
-## Project overview
+[Features](#features) · [Installation](#installation) · [Configuration](#configuration) · [Deployment](#deployment) · [Support](#support)
 
-Main capabilities provided by the repository include:
+</div>
 
-- Audio playback in Telegram group voice chats.
-- Queue and playlist handling.
-- Playback controls such as pause, resume, skip, and stop.
-- Assistant account support for voice-chat operations.
-- Media integrations and provider-specific search/download modules.
-- Group administration, utility commands, and a paginated help menu.
-- Optional integrations configured through environment variables.
+---
 
-Available providers and optional features depend on upstream services, credentials, and network availability.
+## About NEXO
+
+NEXO MUSIC is a Python-based Telegram bot for streaming music in group voice chats. It brings together playback controls, queue handling, assistant clients, and integrations with supported media platforms.
+
+The project is intended for self-hosting on a Linux VPS or with Docker. Configure the required Telegram and database credentials, install dependencies, and launch the application.
+
+## Features
+
+<table>
+<tr>
+<td width="50%">
+
+### 🎵 Music playback
+Play supported audio in Telegram group voice chats, with track search and stream handling.
+
+### 📃 Queue management
+Manage upcoming tracks and configure queue and playlist limits.
+
+### 🎛️ Playback controls
+Pause, resume, skip, inspect the player, and stop playback using bot commands.
+
+</td>
+<td width="50%">
+
+### 🤖 Assistant clients
+Use configured Telegram assistant sessions for voice-chat operations.
+
+### 🔌 Media integrations
+Repository modules include integrations for YouTube, Spotify, Apple Music, SoundCloud, Telegram, Resso, and Carbon.
+
+### 🧩 Extra utilities
+Help panels, group tools, admin functions, and optional API-backed features.
+
+</td>
+</tr>
+</table>
+
+<sub>Provider availability depends on upstream services, credentials, network conditions, and the current implementation.</sub>
 
 ## How it works
 
-The high-level playback path looks like this:
-
 ```mermaid
-flowchart TD
-    A[Telegram user sends play command] --> B[Bot command handler]
-    B --> C[Search and resolve media]
-    C --> D[Build audio stream]
-    D --> E[Assistant joins group voice chat]
-    E --> F[Stream audio]
-    F --> G[Playback controls and queue]
-    G -->|Next track| C
-    G -->|Stop| H[End playback session]
+flowchart LR
+    U([Telegram user]) -->|Play request| B[ NEXO bot ]
+    B --> S[Search / resolve track]
+    S --> A[Prepare audio stream]
+    A --> V[Assistant joins voice chat]
+    V --> P([Music playback])
+    P --> Q{Playback action}
+    Q -->|Next| S
+    Q -->|Pause / Resume| P
+    Q -->|Stop| X([Session ended])
 ```
 
-Typical startup path:
+## Technology
 
-```mermaid
-flowchart TD
-    A[Start process] --> B[Load .env configuration]
-    B --> C[Check Kurigram dependency]
-    C --> D[Initialize NEXO]
-    D --> E[Connect Telegram and database]
-    E --> F[Start bot handlers]
-```
-
-## Requirements
-
-- Ubuntu or Debian (recommended) or another supported Linux environment.
-- Python 3.12 or newer.
-- Git, FFmpeg, and Python virtual-environment support.
-- Telegram API credentials from [my.telegram.org](https://my.telegram.org).
-- A bot token from [@BotFather](https://t.me/BotFather).
-- MongoDB connection URI.
-- A valid Telegram assistant session string.
+| Component | Technology |
+|---|---|
+| Language | Python |
+| Telegram client | Kurigram |
+| Voice chat | PyTgCalls / NTgCalls |
+| Audio processing | FFmpeg |
+| Database | MongoDB / Motor |
+| Deployment | Linux VPS / Docker |
 
 ## Installation
 
-### 1. Install system packages
+### Requirements
+
+- Ubuntu or Debian Linux server
+- Python 3.12+
+- Git and FFmpeg
+- Telegram API ID and API hash
+- Bot token from [@BotFather](https://t.me/BotFather)
+- MongoDB connection URI
+- Telegram assistant session string
+
+### 1. Install system dependencies
 
 ```bash
 sudo apt update
 sudo apt install -y git ffmpeg python3 python3-venv python3-pip
 ```
 
-Expected result: Git, FFmpeg, and Python tooling are installed. Verify:
+Verify the tools:
 
 ```bash
 python3 --version
@@ -86,44 +111,28 @@ ffmpeg -version
 git --version
 ```
 
-Example output (versions vary):
-
-```text
-Python 3.12.x
-ffmpeg version ...
-git version ...
-```
-
-### 2. Clone the repository
+### 2. Clone NEXO MUSIC
 
 ```bash
 git clone https://github.com/KIRU-OP/nexo-music.git
 cd nexo-music
 ```
 
-### 3. Create a virtual environment
+### 3. Create and activate a virtual environment
 
 ```bash
 python3 -m venv venv
 source venv/bin/activate
 ```
 
-Your shell prompt will normally show the active environment, for example:
-
-```text
-(venv) user@server:~/nexo-music$
-```
-
-### 4. Install Python dependencies
+### 4. Install requirements
 
 ```bash
 python -m pip install --upgrade pip setuptools wheel
 pip install -r requirements.txt
 ```
 
-The repository pins compatible versions for key Telegram voice-chat dependencies in `requirements.txt`.
-
-## Environment configuration
+## Configuration
 
 Create your local environment file:
 
@@ -132,75 +141,72 @@ cp sample.env .env
 nano .env
 ```
 
-Set the required values:
+Add your own credentials:
 
 ```dotenv
-API_ID=your_telegram_api_id
-API_HASH=your_telegram_api_hash
-OWNER_ID=your_numeric_telegram_user_id
+API_ID=your_api_id
+API_HASH=your_api_hash
+OWNER_ID=your_numeric_user_id
 BOT_TOKEN=your_bot_token
-STRING_SESSION=your_assistant_session_string
-MONGO_DB_URI=your_mongodb_connection_uri
+STRING_SESSION=your_assistant_session
+MONGO_DB_URI=your_mongodb_uri
 LOGGER_ID=your_log_chat_id
-```
 
-Optional limits:
-
-```dotenv
 QUEUE_LIMIT=10
 PLAYLIST_FETCH_LIMIT=10
 ```
 
-Other integrations can be configured using the variables documented in `sample.env`. Leave optional credentials empty if you do not use that integration. Do not copy example/shared keys from templates into a production deployment; use credentials issued for your own account.
+### Core variables
 
-| Variable | Purpose |
+| Variable | Description |
 |---|---|
-| `API_ID`, `API_HASH` | Telegram application credentials |
-| `BOT_TOKEN` | BotFather token |
-| `OWNER_ID` | Numeric owner user ID |
-| `STRING_SESSION` | Assistant Telegram session |
-| `MONGO_DB_URI` | MongoDB connection |
-| `LOGGER_ID` | Log destination chat ID |
-| `QUEUE_LIMIT` | Queue capacity |
-| `PLAYLIST_FETCH_LIMIT` | Playlist fetch limit |
-| `API_URL`, `API_KEY` | Optional external API |
-| `YT_API_KEY`, `ZEFRON_API_KEY` | Optional media API credentials |
+| `API_ID` / `API_HASH` | Telegram application credentials |
+| `BOT_TOKEN` | Token from BotFather |
+| `OWNER_ID` | Numeric Telegram user ID of the owner |
+| `STRING_SESSION` | Assistant account session string |
+| `MONGO_DB_URI` | MongoDB connection URI |
+| `LOGGER_ID` | Optional log destination |
+| `QUEUE_LIMIT` | Maximum queue size |
+| `PLAYLIST_FETCH_LIMIT` | Maximum playlist fetch count |
 
-## Run the bot
+See [`sample.env`](sample.env) for the full list of supported configuration variables. Optional integrations can be left unset when unused.
 
-With the virtual environment active, run:
+## Run NEXO
+
+Activate the environment and start the bot:
 
 ```bash
+source venv/bin/activate
 bash start
 ```
 
-The startup script checks the required Kurigram raw type before launching the application.
+The startup script checks the required Kurigram integration before launching NEXO.
 
-Example of the kind of output you may see (illustrative only):
+Example terminal session (illustrative; actual output varies):
 
-```text
-[INFO] Loading NEXO MUSIC
-[INFO] Checking Telegram dependencies
-[INFO] Starting application
+```console
+$ bash start
+Checking Telegram dependencies...
+Starting NEXO MUSIC...
 ```
 
-To stop a foreground process, press `Ctrl+C`.
-
-For a direct Python launch (for debugging):
+For direct debugging:
 
 ```bash
 python -m nexo
 ```
 
-## Docker
+## Deployment
 
-Build the image from the repository root:
+### Docker
+
+Build the image:
 
 ```bash
 docker build -t nexo-music .
 ```
 
-Run it using your local `.env` file:
+Run the container with your configured environment:
 
 ```bash
 docker run -d \
@@ -210,18 +216,11 @@ docker run -d \
   nexo-music
 ```
 
-Check container status and logs:
+View logs and container status:
 
 ```bash
 docker ps
 docker logs -f nexo-music
-```
-
-Example status:
-
-```text
-CONTAINER ID   IMAGE        STATUS
-...            nexo-music   Up ...
 ```
 
 Stop or restart:
@@ -231,46 +230,51 @@ docker stop nexo-music
 docker start nexo-music
 ```
 
-## Commands
+### Ubuntu / Debian VPS
 
-Use `/help` in Telegram for the live, language-aware command menu. The menu is generated by the bot and is the authoritative list because commands and permissions may depend on configuration.
+Follow the [installation](#installation) steps, configure `.env`, and run `bash start` from the project directory with the virtual environment activated.
 
-Some documented playback controls include:
+## Bot commands
 
-| Command | Action |
+Open the live help panel with:
+
+```text
+/help
+```
+
+Common playback controls documented by the project:
+
+| Command | Description |
 |---|---|
 | `/pause` | Pause the current stream |
 | `/resume` | Resume playback |
 | `/skip` | Skip the current track |
 | `/end` | Stop playback and clear the queue |
-| `/player` | Open player information |
-| `/queue` | Show queued tracks |
-| `/help` | Open help |
+| `/player` | View player information |
+| `/queue` | View queued tracks |
+| `/help` | Open the help menu |
 
-Linked-channel variants and permission requirements are described in the bot's help menu.
+Use the in-bot help panel for the complete command list, aliases, and permission requirements.
 
 ## Project structure
 
-Important paths:
-
 ```text
 nexo-music/
-├── nexo/                 # Main bot application and modules
+├── nexo/                 # Bot application and feature modules
 ├── strings/              # Language strings and help text
-├── config.py             # Environment loading and configuration
-├── sample.env            # Environment variable template
+├── config.py             # Environment configuration
+├── sample.env            # Configuration template
 ├── requirements.txt      # Python dependencies
-├── Dockerfile            # Docker image definition
-└── start                 # Startup and dependency check script
+├── Dockerfile            # Docker build instructions
+└── start                 # Startup script
 ```
-
-The exact module layout may evolve as the project is updated.
 
 ## Troubleshooting
 
-### Python or package errors
+<details>
+<summary><strong>Python dependency or version errors</strong></summary>
 
-Confirm that the virtual environment is active and that the expected interpreter is being used:
+Check the active interpreter and installed packages:
 
 ```bash
 which python
@@ -278,52 +282,61 @@ python --version
 python -m pip check
 ```
 
-### FFmpeg not found
+</details>
 
-```bash
-which ffmpeg
-ffmpeg -version
-```
-
-Install it on Debian/Ubuntu if missing:
+<details>
+<summary><strong>FFmpeg is missing</strong></summary>
 
 ```bash
 sudo apt install -y ffmpeg
+ffmpeg -version
 ```
 
-### Telegram login or assistant session errors
+</details>
 
-- Recheck `API_ID` and `API_HASH`.
-- Confirm the bot token is valid.
-- Generate and configure a valid assistant session.
-- Do not post session strings or authentication logs containing secrets publicly.
+<details>
+<summary><strong>Telegram authentication fails</strong></summary>
 
-### Voice chat does not start
+Check `API_ID`, `API_HASH`, `BOT_TOKEN`, and the assistant session. Make sure the values belong to the intended Telegram accounts.
 
-- Confirm the assistant account can access the group.
-- Check that the bot and assistant have the permissions required by the group.
-- Verify server connectivity and inspect the relevant application logs.
+</details>
 
-### MongoDB connection errors
+<details>
+<summary><strong>Voice chat does not connect</strong></summary>
 
-- Check the URI and database credentials.
-- Confirm network access and database allow-list settings.
-- Verify that the database service is reachable from the server.
+Check assistant access to the group, required group permissions, and VPS network connectivity.
+
+</details>
+
+<details>
+<summary><strong>MongoDB connection fails</strong></summary>
+
+Verify the MongoDB URI, credentials, network access rules, and database availability.
+
+</details>
 
 ## Security
 
-- Keep `.env` private. Never commit it.
-- Never publish bot tokens, API keys, MongoDB credentials, or Telegram session strings.
-- Restrict access to server logs and backups.
-- Rotate any credential that has been exposed.
-- Use your own API credentials for optional third-party services.
+- Never commit your `.env` file.
+- Never publish bot tokens, session strings, API keys, or database credentials.
+- Use private, access-controlled storage for backups and logs.
+- Rotate credentials immediately if they are exposed.
+- Use your own credentials for third-party services.
 
-## Community
+## Support
 
-- Support group: https://t.me/kiru_bots
-- Updates channel: https://t.me/about_deadly_venom
-- Developer: https://t.me/ll_deadly_venom_ll
+- **Community:** https://t.me/kiru_bots
+- **Updates:** https://t.me/about_deadly_venom
+- **Developer:** https://t.me/ll_deadly_venom_ll
 
 ## License
 
 See [LICENSE](LICENSE) for license details.
+
+---
+
+<div align="center">
+
+**NEXO MUSIC** · Made for Telegram voice chats.
+
+</div>
