@@ -51,16 +51,7 @@ sudo apt update
 sudo apt install -y git ffmpeg python3.12 python3.12-venv
 ```
 
-Clone the repository and install Python requirements:
-
-```bash
-git clone https://github.com/KIRU-OP/nexo-music.git
-cd nexo-music
-python3.12 -m venv venv
-source venv/bin/activate
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
-```
+For the complete setup process, follow the **Ubuntu / Debian VPS setup** steps in the [Deployment](#deployment) section below.
 
 ## Configuration
 
