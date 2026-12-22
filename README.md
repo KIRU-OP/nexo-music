@@ -44,25 +44,11 @@ NEXO MUSIC is a Python-based Telegram bot designed for music playback in group v
 
 ## Installation
 
-Install system dependencies:
-
-```bash
-sudo apt update
-sudo apt install -y git ffmpeg python3.12 python3.12-venv
-```
-
-For the complete setup process, follow the **Ubuntu / Debian VPS setup** steps in the [Deployment](#deployment) section below.
+For the complete installation process, follow the **Ubuntu / Debian VPS setup** steps in the [Deployment](#deployment) section below.
 
 ## Configuration
 
-Create your environment file:
-
-```bash
-cp sample.env .env
-nano .env
-```
-
-Add your own credentials:
+After completing the installation steps, add your credentials to the `.env` file:
 
 ```dotenv
 API_ID=your_api_id
