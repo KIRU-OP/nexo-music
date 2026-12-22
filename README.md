@@ -116,7 +116,7 @@ MONGO_DB_URI=your_mongodb_uri
 **Configuration notes**
 
 - Get `API_ID` and `API_HASH` from [my.telegram.org](https://my.telegram.org).
-- Create your Telegram bot and obtain `BOT_TOKEN) through [@BotFather](https://t.me/BotFather).
+- Create your Telegram bot and obtain `BOT_TOKEN` through [@BotFather](https://t.me/BotFather).
 - Set `OWNER_ID` to your Telegram user ID and `LOGGER_ID` to the chat ID used for bot logs.
 - Generate a Pyrogram assistant session string and set it as `STRING_SESSION`. Additional assistant session variables are available in `sample.env`.
 - Set `MONGO_DB_URI` to a working MongoDB connection string.
