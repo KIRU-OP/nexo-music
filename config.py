@@ -12,7 +12,7 @@ API_HASH = getenv("API_HASH", "")
 BOT_TOKEN = getenv("BOT_TOKEN")
 
 OWNER_ID = int(getenv("OWNER_ID", ""))
-OWNER_USERNAME = getenv("OWNER_USERNAME", "")
+OWNER_USERNAME = getenv("OWNER_USERNAME", "amavya4ver")
 # Prefer the public username; fall back to the numeric owner ID.
 OWNER_PROFILE_URL = (
     f"https://t.me/{OWNER_USERNAME.strip().lstrip('@')}"
