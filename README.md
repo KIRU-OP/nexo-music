@@ -44,11 +44,41 @@ NEXO MUSIC is a Python-based Telegram bot designed for music playback in group v
 
 ## Installation
 
-For the complete installation process, follow the **Ubuntu / Debian VPS setup** steps in the [Deployment](#deployment) section below.
+Follow these steps in order on an Ubuntu / Debian VPS.
+
+**1. Update the system and install dependencies**
+
+```bash
+sudo apt update && sudo apt upgrade -y
+sudo apt install -y git ffmpeg python3.12 python3.12-venv python3-pip
+```
+
+**2. Clone the repository**
+
+```bash
+git clone https://github.com/KIRU-OP/nexo-music.git
+cd nexo-music
+```
+
+**3. Create a virtual environment and install requirements**
+
+```bash
+python3.12 -m venv venv
+source venv/bin/activate
+python -m pip install --upgrade pip setuptools wheel
+python -m pip install -r requirements.txt
+```
 
 ## Configuration
 
-After completing the installation steps, add your credentials to the `.env` file:
+Create the environment file and open it for editing:
+
+```bash
+cp sample.env .env
+nano .env
+```
+
+Set the required values in `.env`:
 
 ```dotenv
 API_ID=your_api_id
@@ -60,18 +90,15 @@ MONGO_DB_URI=your_mongodb_uri
 LOGGER_ID=your_log_chat_id
 ```
 
-At least one assistant session is required. Optional settings and integrations are documented in `sample.env`.
+At least one assistant session is required. Check `sample.env` for optional settings and integrations. Keep all credentials private.
 
 ## Start
 
+Activate the virtual environment if it is not already active, then run:
+
 ```bash
+source venv/bin/activate
 bash start
-```
-
-Or run the application directly:
-
-```bash
-python -m nexo
 ```
 
 ## Commands
@@ -97,61 +124,6 @@ docker build -t nexo-music .
 docker run -d --name nexo-music --restart unless-stopped --env-file .env nexo-music
 ```
 
-### Ubuntu / Debian VPS setup
-
-Run each step in order after connecting to your VPS over SSH.
-
-**1. Update system packages**
-
-```bash
-sudo apt update && sudo apt upgrade -y
-```
-
-**2. Install required packages**
-
-```bash
-sudo apt install -y git ffmpeg python3 python3-venv python3-pip
-```
-
-**3. Clone NEXO MUSIC**
-
-```bash
-git clone https://github.com/KIRU-OP/nexo-music.git
-cd nexo-music
-```
-
-**4. Create and activate a virtual environment**
-
-```bash
-python3 -m venv venv
-source venv/bin/activate
-```
-
-**5. Install project dependencies**
-
-```bash
-python -m pip install --upgrade pip setuptools wheel
-python -m pip install -r requirements.txt
-```
-
-**6. Create the configuration file**
-
-```bash
-cp sample.env .env
-nano .env
-```
-
-Fill in the required Telegram, assistant-session, and MongoDB values, then save the file. Keep these credentials private.
-
-**7. Start the bot**
-
-```bash
-bash start
-```
-
-Keep the process running in your VPS session or configure a service manager to manage it. For startup errors, check the terminal output and the [Troubleshooting](#troubleshooting) guidance if available.
-
-**Note:** Use a Python version supported by the current project dependencies. The repository Dockerfile is based on Python 3.12; check dependency compatibility before choosing a different interpreter.
 
 ## Project structure
 
