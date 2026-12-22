@@ -16,8 +16,7 @@ def start_panel(_):
 
 
 def private_panel(_):
-    owner_username = (config.OWNER_USERNAME or "").strip().lstrip("@")
-    owner_url = f"https://t.me/{owner_username}" if owner_username else config.SUPPORT_CHAT
+    owner_url = f"tg://user?id={config.OWNER_ID}"
 
     buttons = [
         [
