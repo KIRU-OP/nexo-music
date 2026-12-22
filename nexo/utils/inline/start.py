@@ -16,6 +16,17 @@ def start_panel(_):
 
 
 def private_panel(_):
+    owner_username = (config.OWNER_USERNAME or "").strip().lstrip("@")
+    if owner_username:
+        owner_button = primary_button(
+            text=_["S_B_7"],
+            url=f"https://t.me/{owner_username}",
+        )
+    else:
+        owner_button = primary_button(
+            text=_["S_B_7"],
+            user_id=config.OWNER_ID,
+        )
 
     buttons = [
         [
@@ -25,7 +36,7 @@ def private_panel(_):
             )
         ],
         [
-            primary_button(text=_["S_B_7"], user_id=config.OWNER_ID),
+            owner_button,
             success_button(text=_["S_B_4"], url=config.SUPPORT_CHAT),
         ],
         [
