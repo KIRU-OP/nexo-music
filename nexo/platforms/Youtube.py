@@ -142,7 +142,16 @@ WORKER_FALLBACK_API_URL = _worker_api_url_from_env()
 WORKER_FALLBACK_API_KEY = os.getenv("WORKER_FALLBACK_API_KEY", "itsmesid").strip()
 ZEFRON_API_URL = os.getenv("ZEFRON_API_URL", "https://3-25-100-233.sslip.io").strip().rstrip("/")
 ZEFRON_META_URL = os.getenv("ZEFRON_META_URL", ZEFRON_API_URL).strip().rstrip("/")
-ZEFRON_API_KEY = (ZEFRON_API_KEY or "ZEFRONFREE761195961225J").strip()
+ZEFRON_API_KEY = (ZEFRON_API_KEY or "").strip()
+
+
+def _safe_provider_error(error) -> str:
+    """Redact credentials that may appear in provider request URLs."""
+    message = str(error)
+    for secret in (ZEFRON_API_KEY, WORKER_FALLBACK_API_KEY):
+        if secret:
+            message = message.replace(secret, "[REDACTED]")
+    return re.sub(r"(?i)(api_key|key)=([^&\\s]+)", r"\\1=[REDACTED]", message)
 MIN_CACHED_MEDIA_BYTES = 128 * 1024
 DOWNLOAD_CACHE_EXTENSIONS = (".m4a", ".mp3", ".mp4", ".webm")
 
@@ -1320,7 +1329,12 @@ class YouTubeAPI:
                     seed_lang = normalize_lang((info or {}).get("language"))
                     if info and not seed_mood:
                         seed_mood = info.get("mood")
-                seed_lang = seed_lang or "hindi"      # kuch bhi pata na chale to Hindi
+                if not seed_lang and seed_artist:
+                    seed_lang = detect_language(title, f"{ch0 or ''} {seed_artist}", extra_text)
+                # Auto Mood must never silently turn an unknown-language seed into Hindi.
+                # Ordinary autoplay keeps the legacy Hindi default for compatibility.
+                if not seed_lang and not c.get("automood_active"):
+                    seed_lang = "hindi"
             # pakki non-Hindi seed -> uska channel yaad (agli baar us channel ke gaane pehchane jaayenge)
             if seed_lang and seed_lang != "hindi" and str(videoid) not in self._learned_seeds:
                 if ch0 is None:
@@ -1347,7 +1361,13 @@ class YouTubeAPI:
             # Do not fall back to broad YouTube search here: that can mix languages
             # and silently break the selected mood.
             if c.get("automood_active"):
-                lang_query = (seed_lang or "").strip()
+                if not seed_lang:
+                    logger.warning(
+                        "Auto Mood paused: seed language could not be verified | video_id=%s | title=%s",
+                        videoid, title,
+                    )
+                    return
+                lang_query = seed_lang.strip()
                 mood_query = (seed_mood or "").strip()
                 ytmusic_queries = []
                 if seed_artist:
@@ -2143,7 +2163,7 @@ class YouTubeAPI:
                     os.replace(temp_filepath, filepath)
                     return filepath
             except Exception as e:
-                logger.warning(f"yt-dlp download failed; trying request fallback: {str(e)}")
+                logger.warning("yt-dlp download failed; trying request fallback: %s", _safe_provider_error(e))
             if os.path.exists(temp_filepath):
                 os.remove(temp_filepath)
             return None
@@ -2172,7 +2192,7 @@ class YouTubeAPI:
                 return filepath
 
             except Exception as e:
-                logger.error(f"Requests download failed: {str(e)}")
+                logger.error("Requests download failed: %s", _safe_provider_error(e))
                 if os.path.exists(temp_filepath):
                     os.remove(temp_filepath)
                 return None
@@ -2449,7 +2469,7 @@ class YouTubeAPI:
                     "ZEFRON API fallback failed | media=%s | video_id=%s | reason=%s",
                     media_type,
                     vid_id,
-                    exc,
+                    _safe_provider_error(exc),
                 )
             return None, None
 
