@@ -151,7 +151,7 @@ def _safe_provider_error(error) -> str:
     for secret in (ZEFRON_API_KEY, WORKER_FALLBACK_API_KEY):
         if secret:
             message = message.replace(secret, "[REDACTED]")
-    return re.sub(r"(?i)(api_key|key)=([^&\\s]+)", r"\\1=[REDACTED]", message)
+    return re.sub(r"(?i)(api_key|key)=([^&\s]+)", r"\1=[REDACTED]", message)
 MIN_CACHED_MEDIA_BYTES = 128 * 1024
 DOWNLOAD_CACHE_EXTENSIONS = (".m4a", ".mp3", ".mp4", ".webm")
 
