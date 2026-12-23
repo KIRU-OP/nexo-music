@@ -1616,6 +1616,7 @@ _BHOJPURI_WORDS = [
     "lagelu", "lagela", "lagelee", "kailu", "bhatar", "bhatara", "hamar", "hamaar",
     "tohar", "tohaar", "tohre", "chhauri", "chhaura", "devarwa", "balamua", "piyawa",
     "sejiya", "sejia", "labar", "deham", "dehab", "jila jaam",
+    "laika", "laiki", "laikawa", "kisan ke", "kisanwa",
 ]
 # Jude hue likhe naam bhi pakdo: "HamarBhojpuri", "भोजपुरी" (unidecode -> bhojpurii)
 _COMPACT_LANG_TAGS = {
