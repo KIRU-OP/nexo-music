@@ -1,3 +1,5 @@
+import asyncio
+import logging
 import os
 from random import randint
 from typing import Union
@@ -81,6 +83,53 @@ async def _join_youtube_with_fallback(
         image=thumbnail,
     )
     return fallback_path, fallback_direct
+
+
+logger = logging.getLogger(__name__)
+
+
+async def _download_youtube_with_retry(
+    vidid, mystic, is_video, title, attempts=2
+):
+    """Retry transient YouTube source failures before reporting playback failure."""
+    last_error = None
+    for attempt in range(1, max(1, attempts) + 1):
+        try:
+            file_path, direct = await YouTube.download(
+                vidid,
+                mystic,
+                video=is_video,
+                videoid=vidid,
+                stream=True,
+                title=title,
+            )
+            if file_path:
+                return file_path, direct
+            logger.warning(
+                "YouTube download returned no media path | video_id=%s | attempt=%s/%s",
+                vidid,
+                attempt,
+                attempts,
+            )
+        except Exception as exc:
+            last_error = exc
+            logger.warning(
+                "YouTube download attempt failed | video_id=%s | attempt=%s/%s | error_type=%s",
+                vidid,
+                attempt,
+                attempts,
+                type(exc).__name__,
+            )
+        if attempt < attempts:
+            await asyncio.sleep(1.5 * attempt)
+
+    if last_error:
+        logger.error(
+            "YouTube download retries exhausted | video_id=%s | last_error_type=%s",
+            vidid,
+            type(last_error).__name__,
+        )
+    return None, True
 
 
 @capture_internal_err
@@ -254,17 +303,9 @@ async def stream(
             )
             remember_queue_message(chat_id, queue_notice, position)
         else:
-            try:
-                file_path, direct = await YouTube.download(
-                    vidid,
-                    mystic,
-                    video=is_video,
-                    videoid=vidid,
-                    stream=True,
-                    title=title,
-                )
-            except Exception:
-                raise AssistantErr(_["play_14"])
+            file_path, direct = await _download_youtube_with_retry(
+                vidid, mystic, is_video, title
+            )
             if not file_path:
                 raise AssistantErr(_["play_14"])
 
