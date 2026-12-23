@@ -12,7 +12,7 @@ API_HASH = getenv("API_HASH", "")
 BOT_TOKEN = getenv("BOT_TOKEN")
 
 OWNER_ID = int(getenv("OWNER_ID", ""))
-OWNER_USERNAME = getenv("OWNER_USERNAME", "amavya4ver")
+OWNER_USERNAME = getenv("OWNER_USERNAME", "")
 # Prefer the public username; fall back to the numeric owner ID.
 OWNER_PROFILE_URL = (
     f"https://t.me/{OWNER_USERNAME.strip().lstrip('@')}"
@@ -65,7 +65,7 @@ UPSTREAM_BRANCH = getenv("UPSTREAM_BRANCH", "master")
 GIT_TOKEN = getenv("GIT_TOKEN")  # needed if repo is private
 
 # ── Support links ──────────────────────────────────────────────────────────────
-SUPPORT_CHANNEL = getenv("SUPPORT_CHANNEL", "https://t.me/katilana_xd")
+SUPPORT_CHANNEL = getenv("SUPPORT_CHANNEL", "https://t.me/about_deadlyvenom")
 SUPPORT_CHAT = getenv("SUPPORT_CHAT", "https://t.me/group_voice_chat")
 POLICY_URL = getenv("POLICY_URL", "https://nexo-music-privacy-policy.vercel.app")
 
