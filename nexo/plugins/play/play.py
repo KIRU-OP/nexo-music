@@ -551,9 +551,9 @@ async def play_command(
                 await asyncio.sleep(flood.value)
                 try:
                     return await mystic.edit_text(str(err))
-                except (MessageIdInvalid, FloodWait):
-                    # Do not let a second Telegram API failure hide the original
-                    # queue/playback error or create another traceback.
+                except (MessageIdInvalid, FloodWait, TimeoutError):
+                    # A second Telegram API failure must not hide the original
+                    # playback error or create another traceback.
                     return None
             except MessageIdInvalid:
                 # The status message may have been deleted or become uneditable.
@@ -563,8 +563,14 @@ async def play_command(
                     await asyncio.sleep(flood.value)
                     try:
                         return await app.send_message(message.chat.id, str(err))
-                    except FloodWait:
+                    except (FloodWait, TimeoutError):
                         return None
+                except TimeoutError:
+                    return None
+            except TimeoutError:
+                # Telegram did not answer the edit request; preserve the original
+                # playback failure instead of raising a second timeout.
+                return None
 
         await mystic.delete()
         source = None
