@@ -109,5 +109,7 @@ async def pack_clone(client, message):
         )
     except StickersetInvalid:
         await proc.edit("invalid sticker set")
+    except TimeoutError:
+        await proc.edit("Telegram did not respond while loading this sticker pack. Please try again shortly.")
     except Exception as e:
         await proc.edit(f"error: {e}")
