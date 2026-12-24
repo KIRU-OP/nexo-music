@@ -121,7 +121,7 @@ async def _download_youtube_with_retry(
                 type(exc).__name__,
             )
         if attempt < attempts:
-            await asyncio.sleep(1.5 * attempt)
+            await asyncio.sleep(0.5)
 
     if last_error:
         logger.error(
