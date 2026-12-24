@@ -231,6 +231,8 @@ async def kang(client, message):
 
     except FloodWait as e:
         await notify.edit(f"flood wait – retry in {e.x}s")
+    except TimeoutError:
+        await notify.edit("Telegram did not respond while accessing the sticker pack. Please try again shortly.")
     except (StickerEmojiInvalid, PeerIdInvalid, FileReferenceExpired, RPCError) as err:
         await notify.edit(f"error: {err}")
     except Exception:
