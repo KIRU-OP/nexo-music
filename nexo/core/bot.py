@@ -24,6 +24,7 @@ class JARVIS(Client):
             workers=max(4, int(os.getenv("NEXO_BOT_WORKERS", str(min(16, max(4, (os.cpu_count() or 4) // 2)))))),
             max_concurrent_transmissions=max(1, int(os.getenv("NEXO_MAX_CONCURRENT_TRANSMISSIONS", "4"))),
         )
+        self._install_reply_fetch_timeout_guard()
         # Apply the same transport port to auxiliary media-DC sessions (uploads/downloads).
         apply_telegram_port(self)
         self._login_dc = int(os.getenv("BOT_LOGIN_DC", "5"))
@@ -35,6 +36,25 @@ class JARVIS(Client):
             "Bot client initialized (preferred Telegram DC: %s).",
             self._login_dc,
         )
+
+    def _install_reply_fetch_timeout_guard(self):
+        """Keep update parsing alive when Telegram times out fetching a replied-to message."""
+        original_get_messages = self.get_messages
+
+        async def guarded_get_messages(*args, **kwargs):
+            try:
+                return await original_get_messages(*args, **kwargs)
+            except TimeoutError:
+                # Pyrogram's automatic reply parser calls get_messages(replies=...).
+                # Preserve normal errors for every other get_messages call.
+                if "replies" not in kwargs:
+                    raise
+                LOGGER(__name__).warning(
+                    "Telegram reply fetch timed out; continuing update without embedded reply."
+                )
+                return None
+
+        self.get_messages = guarded_get_messages
 
     async def load_session(self):
         """Create a fresh bot authorization key on the selected Telegram DC."""
