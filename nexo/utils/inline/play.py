@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import time
 
@@ -34,6 +35,18 @@ LAST_UPDATE_TIME = {}
 # chat_id -> autoplay ON/OFF (button label ke liye cache)
 AUTOPLAY_UI = {}
 AUTOMOOD_UI = {}
+_AUTOPLAY_TOGGLE_LOCKS = {}
+_AUTOMOOD_TOGGLE_LOCKS = {}
+
+
+async def _safe_callback_answer(query, text=None, **kwargs):
+    """A stale Telegram callback must never break the actual toggle operation."""
+    try:
+        await query.answer(text=text, **kwargs)
+        return True
+    except Exception as exc:
+        LOGGER.debug("Callback answer unavailable | query_id=%s | reason=%s", getattr(query, "id", None), exc)
+        return False
 
 
 # ------------------------------------------------------------ helpers
@@ -257,35 +270,36 @@ def _register_autoplay_callback():
         try:
             chat_id = int(query.data.split("|")[1])
         except (IndexError, ValueError):
-            return await query.answer()
+            return await _safe_callback_answer(query)
 
         if not await _is_admin(query.message.chat.id, query.from_user.id):
-            return await query.answer(
-                "Sirf admins autoplay change kar sakte hain.", show_alert=True
+            return await _safe_callback_answer(
+                query, "Sirf admins autoplay change kar sakte hain.", show_alert=True
             )
 
         try:
-            new_state = not _to_bool(await get_autoplay(chat_id))
+            lock = _AUTOPLAY_TOGGLE_LOCKS.setdefault(chat_id, asyncio.Lock())
+            async with lock:
+                new_state = not _to_bool(await get_autoplay(chat_id))
 
-            # Pehle Voice Play band karo, phir autoplay ON likho
-            # (warna call.py autoplay ko wapas OFF kar deta hai)
-            if new_state and get_voiceplay and set_voiceplay:
-                vp = await get_voiceplay(chat_id)
-                if _to_bool(vp):
-                    await set_voiceplay(chat_id, False)
+                # Pehle Voice Play band karo, phir autoplay ON likho.
+                if new_state and get_voiceplay and set_voiceplay:
+                    vp = await get_voiceplay(chat_id)
+                    if _to_bool(vp):
+                        await set_voiceplay(chat_id, False)
 
-            await set_autoplay(chat_id, new_state)
-            set_autoplay_ui(chat_id, new_state)
+                await set_autoplay(chat_id, new_state)
+                set_autoplay_ui(chat_id, new_state)
             LOGGER.info(
                 "Autoplay toggled | chat_id=%s | new_state=%s", chat_id, new_state
             )
         except Exception as e:
             LOGGER.exception("Autoplay toggle failed | chat_id=%s | %s", chat_id, e)
-            return await query.answer(
-                "Autoplay change nahi ho paya.", show_alert=True
+            return await _safe_callback_answer(
+                query, "Autoplay change nahi ho paya.", show_alert=True
             )
 
-        await query.answer(f"Autoplay {'ON ✅' if new_state else 'OFF ❌'}")
+        await _safe_callback_answer(query, f"Autoplay {'ON ✅' if new_state else 'OFF ❌'}")
 
         # sirf autoplay button badlo, baaki keyboard jaisa hai waisa
         try:
@@ -323,23 +337,24 @@ def _register_automood_callback():
             return await query.answer()
 
         if not await _is_admin(query.message.chat.id, query.from_user.id):
-            return await query.answer(
-                "Sirf admins Auto Mood change kar sakte hain.", show_alert=True
+            return await _safe_callback_answer(
+                query, "Sirf admins Auto Mood change kar sakte hain.", show_alert=True
             )
-
-        current_state = _to_bool(await get_automood(chat_id))
 
         try:
-            new_state = not current_state
-            await set_automood(chat_id, new_state)
-            AUTOMOOD_UI[chat_id] = new_state
+            lock = _AUTOMOOD_TOGGLE_LOCKS.setdefault(chat_id, asyncio.Lock())
+            async with lock:
+                current_state = _to_bool(await get_automood(chat_id))
+                new_state = not current_state
+                await set_automood(chat_id, new_state)
+                AUTOMOOD_UI[chat_id] = new_state
         except Exception as e:
             LOGGER.exception("Auto Mood toggle failed | chat_id=%s | %s", chat_id, e)
-            return await query.answer(
-                "Auto Mood change nahi ho paya.", show_alert=True
+            return await _safe_callback_answer(
+                query, "Auto Mood change nahi ho paya.", show_alert=True
             )
 
-        await query.answer(f"Auto Mood {'ON ✅' if new_state else 'OFF ❌'}")
+        await _safe_callback_answer(query, f"Auto Mood {'ON ✅' if new_state else 'OFF ❌'}")
         try:
             rows = [
                 [
