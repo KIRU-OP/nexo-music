@@ -294,7 +294,7 @@ def _ytmusic_lookup_sync(query: str, limit: int) -> list:
     # A direct watch URL is not a search query. Resolve its video ID with
     # YouTube Music's song endpoint before trying text search fallbacks.
     video_match = re.search(
-        r"(?:youtube\\.com/(?:watch\\?.*?v=|shorts/|live/)|youtu\\.be/)([A-Za-z0-9_-]{11})",
+        r"(?:youtube\.com/(?:watch\?.*?v=|shorts/|live/)|youtu\.be/)([A-Za-z0-9_-]{11})",
         str(query or ""),
     )
     if video_match:
@@ -385,11 +385,11 @@ def _ytmusic_artist_catalog_sync(artist_name: str, limit_albums: int = 8) -> lis
         from ytmusicapi import YTMusic
         api = YTMusic()
         matches = api.search(artist_name, filter="artists", limit=6) or []
-        wanted = re.sub(r"\\s+", " ", artist_name or "").strip().casefold()
+        wanted = re.sub(r"\s+", " ", artist_name or "").strip().casefold()
         artist = next(
             (item for item in matches
              if item.get("browseId") and
-             re.sub(r"\\s+", " ", item.get("artist", "")).strip().casefold() == wanted),
+             re.sub(r"\s+", " ", item.get("artist", "")).strip().casefold() == wanted),
             None,
         )
         if not artist:
@@ -417,7 +417,7 @@ def _ytmusic_artist_catalog_sync(artist_name: str, limit_albums: int = 8) -> lis
                     continue
                 # Strict artist lock: do not admit unrelated tracks from a compilation.
                 if credited and not any(
-                    wanted == re.sub(r"\\s+", " ", name).strip().casefold()
+                    wanted == re.sub(r"\s+", " ", name).strip().casefold()
                     for name in credited if name
                 ):
                     continue
