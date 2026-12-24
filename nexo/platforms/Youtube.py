@@ -1027,8 +1027,13 @@ class YouTubeAPI:
             return None
         title = result.get("title")
         thumbnails = result.get("thumbnails") or []
-        thumbnail = thumbnails[0]["url"].split("?")[0] if thumbnails else None
-        if not title or not thumbnail:
+        thumbnail = (
+            thumbnails[0].get("url")
+            if thumbnails and isinstance(thumbnails[0], dict)
+            else None
+        )
+        thumbnail = (thumbnail or f"https://i.ytimg.com/vi/{videoid}/hqdefault.jpg").split("?")[0]
+        if not title:
             return None
         return {
             "title": title,
@@ -1085,16 +1090,24 @@ class YouTubeAPI:
             link = link.split("&si=")[0]
 
 
-        result = (await search_videos_with_retry(link, limit=1))[0]
-        title = result["title"]
-        duration_min = result["duration"]
-        thumbnail = result["thumbnails"][0]["url"].split("?")[0]
-        vidid = result["id"]
-        if str(duration_min) == "None":
-            duration_sec = 0
-        else:
-            duration_sec = int(time_to_seconds(duration_min))
-        return title, duration_min, duration_sec, thumbnail, vidid
+        results = await search_videos_with_retry(link, limit=1)
+        if not results or not isinstance(results[0], dict):
+            raise ValueError("YouTube metadata provider returned no usable track")
+        result = results[0]
+        title = result.get("title")
+        duration_min = result.get("duration")
+        vidid = result.get("id")
+        thumbnails = result.get("thumbnails") or []
+        thumbnail = (
+            thumbnails[0].get("url")
+            if thumbnails and isinstance(thumbnails[0], dict)
+            else None
+        )
+        if not title or not vidid:
+            raise ValueError("YouTube metadata is missing the track title or video ID")
+        thumbnail = (thumbnail or f"https://i.ytimg.com/vi/{vidid}/hqdefault.jpg").split("?")[0]
+        duration_sec = _zefron_duration(duration_min)
+        return title, duration_min or "0:00", duration_sec, thumbnail, vidid
 
     async def title(self, link: str, videoid: Union[bool, str] = None):
         if videoid:
@@ -1209,12 +1222,23 @@ class YouTubeAPI:
         elif "&si=" in link:
             link = link.split("&si=")[0]
 
-        result = (await search_videos_with_retry(link, limit=1))[0]
-        title = result["title"]
-        duration_min = result["duration"]
-        vidid = result["id"]
-        yturl = result["link"]
-        thumbnail = result["thumbnails"][0]["url"].split("?")[0]
+        results = await search_videos_with_retry(link, limit=1)
+        if not results or not isinstance(results[0], dict):
+            raise ValueError("YouTube metadata provider returned no usable track")
+        result = results[0]
+        title = result.get("title")
+        duration_min = result.get("duration") or "0:00"
+        vidid = result.get("id")
+        yturl = result.get("link") or (f"https://www.youtube.com/watch?v={vidid}" if vidid else None)
+        thumbnails = result.get("thumbnails") or []
+        thumbnail = (
+            thumbnails[0].get("url")
+            if thumbnails and isinstance(thumbnails[0], dict)
+            else None
+        )
+        if not title or not vidid or not yturl:
+            raise ValueError("YouTube metadata is missing the track title, video ID or URL")
+        thumbnail = (thumbnail or f"https://i.ytimg.com/vi/{vidid}/hqdefault.jpg").split("?")[0]
         track_details = {
             "title": title,
             "link": yturl,
@@ -1261,19 +1285,12 @@ class YouTubeAPI:
             return _same_song(seed, {"v": str(cid or ""), "t": ctitle or "", "d": cdur})
 
         async def search_page(text: str, limit: int = 20) -> list:
-            if not _VIDEOSSEARCH_BROKEN:
-                try:
-                    res = VideosSearch(text, limit=limit)
-                    found = (await res.next()).get("result", []) or []
-                    if found:
-                        return found
-                except Exception as err:
-                    logger.warning("Autoplay search failed for %s: %s", text, err)
-            try:   # fallback: yt-dlp (VideosSearch toot jaye tab bhi autoplay chale)
-                loop = asyncio.get_running_loop()
-                return await loop.run_in_executor(None, _ytdlp_lookup_sync, text, min(limit, 15))
+            # Use the shared provider chain so Auto Play also gets Zefron,
+            # yt-dlp and YouTube Music fallbacks when VideosSearch is unhealthy.
+            try:
+                return await search_videos_with_retry(text, limit=min(limit, 20))
             except Exception as err:
-                logger.warning("Autoplay yt-dlp search failed for %s: %s", text, err)
+                logger.warning("Autoplay metadata search failed for %s: %s", text, err)
                 return []
 
         async def search_ytmusic(text: str, limit: int = 20) -> list:
@@ -1642,24 +1659,12 @@ class YouTubeAPI:
             return None, "song"
 
         async def fetch(text: str) -> list:
-            out = []
-            if not _VIDEOSSEARCH_BROKEN:
-                try:
-                    search = VideosSearch(text, limit=20)
-                    for _ in range(2):
-                        page = (await search.next()).get("result", [])
-                        if not page:
-                            break
-                        out.extend(page)
-                except Exception as err:
-                    logger.warning("Autoplay context search failed for %s: %s", text, err)
-            if not out:
-                try:
-                    loop = asyncio.get_running_loop()
-                    out = await loop.run_in_executor(None, _ytdlp_lookup_sync, text, 20)
-                except Exception as err:
-                    logger.warning("Autoplay yt-dlp context search failed for %s: %s", text, err)
-            return out
+            # Keep context-based autoplay on the same resilient metadata chain.
+            try:
+                return await search_videos_with_retry(text, limit=20)
+            except Exception as err:
+                logger.warning("Autoplay context metadata search failed for %s: %s", text, err)
+                return []
 
         first = await fetch(base_search)
 
