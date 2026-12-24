@@ -334,7 +334,7 @@ def _register_automood_callback():
         try:
             chat_id = int(query.data.split("|")[1])
         except (IndexError, ValueError):
-            return await query.answer()
+            return await _safe_callback_answer(query)
 
         if not await _is_admin(query.message.chat.id, query.from_user.id):
             return await _safe_callback_answer(
