@@ -2,6 +2,7 @@ import re
 from typing import Union
 
 from pyrogram import Client, filters, types
+from pyrogram.errors import QueryIdInvalid
 from pyrogram.types import InlineKeyboardMarkup, Message
 
 from nexo import app
@@ -28,6 +29,14 @@ async def helper_private(
     _,
 ):
     is_cb = isinstance(update, types.CallbackQuery)
+    if is_cb:
+        # Acknowledge immediately; database/language lookups may take long enough
+        # for Telegram to expire the callback query.
+        try:
+            await update.answer()
+        except QueryIdInvalid:
+            # The query may already have expired before this handler ran.
+            pass
     language = await get_lang(update.from_user.id)
     _ = get_string(language)
 
@@ -35,7 +44,6 @@ async def helper_private(
     caption = _["help_1"].format(SUPPORT_CHAT)
 
     if is_cb:
-        await update.answer()
         await update.message.edit_caption(caption, reply_markup=keyboard)
         return
 
