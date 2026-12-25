@@ -2003,9 +2003,19 @@ class YouTubeAPI:
 
         def create_session():
             session = requests.Session()
-            retries = Retry(total=3, backoff_factor=0.1)
-            session.mount('http://', HTTPAdapter(max_retries=retries))
-            session.mount('https://', HTTPAdapter(max_retries=retries))
+            # Keep provider stalls bounded. Read timeouts must not be retried:
+            # retrying a stalled media body only multiplies the playback delay.
+            retries = Retry(
+                total=1,
+                connect=1,
+                read=0,
+                status=0,
+                backoff_factor=0.2,
+                raise_on_status=False,
+            )
+            adapter = HTTPAdapter(max_retries=retries, pool_connections=8, pool_maxsize=8)
+            session.mount("http://", adapter)
+            session.mount("https://", adapter)
             return session
 
         def cached_media_ready(filepath):
@@ -2144,6 +2154,13 @@ class YouTubeAPI:
                 merged_headers.update(headers)
             temp_filepath = partial_path(filepath)
 
+            # ZEFRON's /download URL is an API endpoint, not a media webpage.
+            # yt-dlp's generic extractor waits on that webpage and can stall for
+            # 20s before the requests downloader gets a chance to run.
+            if ZEFRON_API_URL and url.startswith(f"{ZEFRON_API_URL}/"):
+                logger.debug("Skipping yt-dlp for ZEFRON API media endpoint.")
+                return None
+
             # yt-dlp handles direct media URLs, reuse the running loop to avoid blocking the event loop.
             def run_download():
                 ydl_opts = {
@@ -2180,12 +2197,20 @@ class YouTubeAPI:
                 session = create_session()
 
                 # Use headers for authentication (including x-api-key)
-                response = session.get(url, headers=headers, stream=True, timeout=60)
+                response = session.get(
+                    url,
+                    headers=headers,
+                    stream=True,
+                    timeout=(5, 45),
+                )
                 response.raise_for_status()
+                content_type = (response.headers.get("content-type") or "").lower()
+                if any(marker in content_type for marker in ("application/json", "text/html", "text/plain")):
+                    raise ValueError(f"Provider returned non-media content ({content_type or 'unknown'})")
 
-                total_size = int(response.headers.get('content-length', 0))
+                total_size = int(response.headers.get("content-length", 0))
                 downloaded = 0
-                chunk_size = 1024 * 1024
+                chunk_size = 256 * 1024
                 if os.path.exists(temp_filepath):
                     os.remove(temp_filepath)
                 with open(temp_filepath, 'wb') as file:
@@ -2193,11 +2218,15 @@ class YouTubeAPI:
                         if chunk:
                             file.write(chunk)
                             downloaded += len(chunk)
+                if downloaded < MIN_CACHED_MEDIA_BYTES:
+                    raise ValueError(
+                        f"Provider returned an undersized media body ({downloaded} bytes)"
+                    )
                 os.replace(temp_filepath, filepath)
                 return filepath
 
             except Exception as e:
-                logger.error("Requests download failed: %s", _safe_provider_error(e))
+                logger.warning("Requests media download failed: %s", _safe_provider_error(e))
                 if os.path.exists(temp_filepath):
                     os.remove(temp_filepath)
                 return None
