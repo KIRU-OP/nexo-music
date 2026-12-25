@@ -2489,6 +2489,16 @@ class YouTubeAPI:
                         schedule_background_cache(endpoint, filepath)
                         return endpoint, False
 
+                    # In stream mode a failed probe means this provider is not
+                    # currently playable. Do not start a second, long download
+                    # request against the same unresponsive endpoint.
+                    logger.info(
+                        "ZEFRON stream probe unavailable; skipping provider | media=%s | video_id=%s",
+                        media_type,
+                        vid_id,
+                    )
+                    return None, None
+
                 result = await download_from_source(endpoint, filepath)
                 if result and cached_media_ready(result):
                     mark_source(vid_id, media_type, "ZEFRON API")
