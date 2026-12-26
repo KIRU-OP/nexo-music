@@ -1,8 +1,10 @@
 import asyncio
 import html
+import io
 import logging
 import os
 import unicodedata
+import uuid
 
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps
 from pyrogram import enums, filters
@@ -138,7 +140,8 @@ def _background(dp: Image.Image) -> Image.Image:
 
 async def _download_dp(client, user) -> str | None:
     """Download the member's own profile photo; None if hidden or not set."""
-    target = f"{DOWNLOAD_DIR}/pp_{user.id}.jpg"
+    os.makedirs(DOWNLOAD_DIR, exist_ok=True)
+    target = f"{DOWNLOAD_DIR}/pp_{user.id}_{uuid.uuid4().hex}.jpg"
     try:
         file_id = user.photo.big_file_id if user.photo else None
         if not file_id:
@@ -178,7 +181,7 @@ def build_pic(avatar_path: str | None, first_name: str, uid: int, username: str,
     put(498, 794, f"{count:,}",                            280, 52, 36, WHITE)
 
     os.makedirs(DOWNLOAD_DIR, exist_ok=True)
-    path = f"{DOWNLOAD_DIR}/welcome_{uid}.png"
+    path = f"{DOWNLOAD_DIR}/welcome_{uid}_{uuid.uuid4().hex}.png"
     card.convert("RGB").save(path, optimize=True)
     return path
 
@@ -300,13 +303,31 @@ async def welcome(client, update: ChatMemberUpdated):
 
         bot_username = await _bot_username(client)
 
-        sent = await client.send_photo(
-            cid,
-            img,
-            caption=build_caption(update.chat.title, user, username, count),
-            parse_mode=enums.ParseMode.HTML,
-            reply_markup=build_keyboard(user.id, bot_username),
-        )
+        caption = build_caption(update.chat.title, user, username, count)
+        markup = build_keyboard(user.id, bot_username)
+        try:
+            sent = await client.send_photo(
+                cid,
+                img,
+                caption=caption,
+                parse_mode=enums.ParseMode.HTML,
+                reply_markup=markup,
+            )
+        except Exception as upload_error:
+            # Retry once from an in-memory snapshot if Telegram rejects the
+            # first upload checksum; the local image remains untouched.
+            if upload_error.__class__.__name__ != "Md5ChecksumInvalid":
+                raise
+            with open(img, "rb") as photo_file:
+                photo_data = io.BytesIO(photo_file.read())
+            photo_data.name = os.path.basename(img)
+            sent = await client.send_photo(
+                cid,
+                photo_data,
+                caption=caption,
+                parse_mode=enums.ParseMode.HTML,
+                reply_markup=markup,
+            )
 
         # Keep only the latest WELCOME_LIMIT cards in this chat.
         history = last_messages.setdefault(cid, [])
