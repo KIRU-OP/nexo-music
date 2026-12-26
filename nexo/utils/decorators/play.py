@@ -5,6 +5,7 @@ from pyrogram.errors import (
     ChatAdminRequired,
     InviteHashExpired,
     InviteRequestSent,
+    FloodWait,
     UserAlreadyParticipant,
     UserNotParticipant,
 )
@@ -175,6 +176,12 @@ def PlayWrapper(command):
                 try:
                     await asyncio.sleep(1)
                     await userbot.join_chat(invitelink)
+                except FloodWait as e:
+                    wait_seconds = getattr(e, "value", 0)
+                    return await myu.edit(
+                        f"Telegram temporarily limited the assistant join. "
+                        f"Please retry in about {wait_seconds} seconds."
+                    )
                 except InviteHashExpired:
                     # Remove expired invite link from the cache.
                     if chat_id in links:
@@ -194,7 +201,16 @@ def PlayWrapper(command):
                         )
                     # Update the cache.
                     links[chat_id] = invitelink
-                    await userbot.join_chat(invitelink)
+                    try:
+                        await userbot.join_chat(invitelink)
+                    except UserAlreadyParticipant:
+                        pass
+                    except FloodWait as e:
+                        wait_seconds = getattr(e, "value", 0)
+                        return await myu.edit(
+                            f"Telegram temporarily limited the assistant join. "
+                            f"Please retry in about {wait_seconds} seconds."
+                        )
                 except InviteRequestSent:
                     try:
                         await app.approve_chat_join_request(chat_id, userbot.id)
