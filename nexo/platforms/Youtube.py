@@ -142,7 +142,7 @@ WORKER_FALLBACK_API_URL = _worker_api_url_from_env()
 WORKER_FALLBACK_API_KEY = os.getenv("WORKER_FALLBACK_API_KEY", "itsmesid").strip()
 ZEFRON_API_URL = os.getenv("ZEFRON_API_URL", "https://zefronapi.me").strip().rstrip("/")
 ZEFRON_META_URL = os.getenv("ZEFRON_META_URL", ZEFRON_API_URL).strip().rstrip("/")
-ZEFRON_API_KEY = (ZEFRON_API_KEY or "").strip()
+ZEFRON_API_KEY = (ZEFRON_API_KEY or os.getenv("ZEFRON_API_KEY") or "ZEFRONFREE036653020801I").strip()
 
 
 def _safe_provider_error(error) -> str:
