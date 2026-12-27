@@ -8,7 +8,7 @@ import uuid
 
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps
 from pyrogram import enums, filters
-from pyrogram.errors import ChatWriteForbidden, TopicClosed
+from pyrogram.errors import ChatSendPhotosForbidden, ChatWriteForbidden, TopicClosed
 from pyrogram.types import (
     ChatMemberUpdated,
     InlineKeyboardButton,
@@ -338,15 +338,23 @@ async def welcome(client, update: ChatMemberUpdated):
             except Exception:
                 pass
 
+    except ChatSendPhotosForbidden:
+        # Some groups disable photos while still allowing text messages.
+        # Treat this as a normal text-only welcome, not a failed welcome card.
+        LOGGER.info("Welcome photo unavailable in chat %s; sending text greeting", cid)
+        try:
+            await client.send_message(cid, f"Welcome, {user.mention}!")
+        except (ChatWriteForbidden, TopicClosed):
+            return
     except (ChatWriteForbidden, TopicClosed):
         LOGGER.info("Welcome skipped in chat %s: bot cannot write in this chat", cid)
         return
     except Exception:
         LOGGER.exception("Welcome card failed in chat %s", cid)
-        # Image pipeline failed: fall back to a plain greeting.
+        # Other image-pipeline failures also fall back to a plain greeting.
         try:
             await client.send_message(cid, f"Welcome, {user.mention}!")
-        except TopicClosed:
+        except (ChatWriteForbidden, TopicClosed):
             return
     finally:
         # Remove temp files, never the bundled assets.
