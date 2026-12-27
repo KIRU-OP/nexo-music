@@ -115,6 +115,16 @@
       "description": "The name of your Heroku app. Required if using HEROKU_API_KEY for deployments.",
       "required": false,
       "value": ""
+    },
+    "ZEFRON_API_URL": {
+      "description": "Zefron direct audio/video download API base URL.",
+      "required": false,
+      "value": "https://zefronapi.me"
+    },
+    "ZEFRON_API_KEY": {
+      "description": "Private API key for Zefron downloads. Set this in your deployment environment; never commit the key.",
+      "required": false,
+      "value": ""
     }
   },
   "buildpacks": [
