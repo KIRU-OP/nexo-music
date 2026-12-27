@@ -43,7 +43,6 @@ auto_git_pull()
 
 from pyrogram import idle
 from pyrogram.types import BotCommand
-from pytgcalls.exceptions import NoActiveGroupCall
 
 import config
 from nexo import LOGGER, app, userbot
@@ -158,17 +157,8 @@ async def init():
     await userbot.start()
     await JARVIS.start()
 
-    try:
-        await JARVIS.stream_call(
-            "http://docs.evostream.com/sample_content/assets/sintel1m720p.mp4"
-        )
-    except NoActiveGroupCall:
-        LOGGER("nexo").error(
-            "Please turn on the voice chat of your log group/channel.\n\nBot stopped."
-        )
-        exit()
-    except Exception:
-        LOGGER("nexo").exception("Assistant startup stream check failed.")
+    # Do not open a synthetic voice-chat stream during startup.
+    # PyTgCalls connects to a group only when the first real track is requested.
 
     await JARVIS.decorators()
     load_plugins()
