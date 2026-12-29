@@ -588,10 +588,14 @@ def _zefron_lookup_sync(query: str, limit: int = 1) -> list:
 
             collect(payload)
             if video_id:
+                # A direct watch URL must never be mapped to a different result.
+                # Some metadata providers return recommendations/search rows
+                # instead of the requested song; reject those mismatches.
                 exact = [item for item in found if item["id"] == video_id]
                 if exact:
                     return exact[:1]
-            elif found:
+                continue
+            if found:
                 return found[:max(1, int(limit))]
     finally:
         session.close()
@@ -604,15 +608,49 @@ async def search_videos_with_retry(query: str, limit: int = 1) -> list:
     last_exc = None
     loop = asyncio.get_running_loop()
 
-    # Prefer Zefron for direct URLs; text-search providers can miss exact video metadata.
-    if _zefron_video_id(query):
+    # A supplied YouTube URL is an exact media request, never a search query.
+    # Resolve only its own video ID; accepting the first search/recommendation
+    # result can play a completely unrelated track (for example, an English song).
+    direct_video_id = _zefron_video_id(query)
+    if direct_video_id:
         try:
             zefron_results = await loop.run_in_executor(None, _zefron_lookup_sync, query, limit)
-            if zefron_results:
-                logger.info("Zefron direct metadata lookup succeeded | query=%r", str(query)[:120])
-                return zefron_results
+            exact = [item for item in zefron_results if item.get("id") == direct_video_id]
+            if exact:
+                logger.info(
+                    "Zefron direct metadata lookup succeeded | video_id=%s",
+                    direct_video_id,
+                )
+                return exact[:1]
         except Exception as exc:
-            logger.warning("Zefron direct metadata lookup failed | query=%r | reason=%s", str(query)[:120], exc)
+            logger.warning(
+                "Zefron direct metadata lookup failed | video_id=%s | reason=%s",
+                direct_video_id, exc,
+            )
+
+        # Independent extractors must also return the exact requested ID.
+        for provider_name, provider in (
+            ("yt-dlp", _ytdlp_lookup_sync),
+            ("YouTube Music", _ytmusic_lookup_sync),
+        ):
+            try:
+                rows = await loop.run_in_executor(None, provider, query, 1)
+                exact = [item for item in rows if item.get("id") == direct_video_id]
+                if exact:
+                    logger.info(
+                        "Direct YouTube metadata resolved | provider=%s | video_id=%s",
+                        provider_name, direct_video_id,
+                    )
+                    return exact[:1]
+            except Exception as exc:
+                logger.warning(
+                    "Direct YouTube metadata lookup failed | provider=%s | video_id=%s | reason=%s",
+                    provider_name, direct_video_id, exc,
+                )
+
+        raise ValueError(
+            f"Could not resolve metadata for the exact YouTube video ID {direct_video_id}"
+        )
 
     attempts = 0 if _VIDEOSSEARCH_BROKEN else VIDEO_SEARCH_ATTEMPTS
     for attempt in range(1, attempts + 1):
