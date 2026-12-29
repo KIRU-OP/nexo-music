@@ -492,6 +492,44 @@ def _zefron_video_id(query: str):
     return match.group(1) if match else None
 
 
+def _youtube_oembed_lookup_sync(query: str, limit: int = 1) -> list:
+    """Resolve public video metadata from YouTube's exact-ID oEmbed endpoint."""
+    video_id = _zefron_video_id(query)
+    if not video_id:
+        return []
+    canonical_url = f"https://www.youtube.com/watch?v={video_id}"
+    try:
+        response = requests.get(
+            "https://www.youtube.com/oembed",
+            params={"url": canonical_url, "format": "json"},
+            headers={"User-Agent": "Mozilla/5.0 (compatible; NEXO Music)"},
+            timeout=(5, 12),
+        )
+        response.raise_for_status()
+        payload = response.json()
+        title = str(payload.get("title") or "").strip()
+        if not title:
+            return []
+        return [{
+            "id": video_id,
+            "title": title,
+            "duration": "None",
+            "link": canonical_url,
+            "thumbnails": [{
+                "url": payload.get("thumbnail_url")
+                or f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg"
+            }],
+            "channel": {"name": payload.get("author_name") or "YouTube"},
+            "viewCount": {"short": ""},
+        }]
+    except Exception as exc:
+        logger.warning(
+            "YouTube oEmbed exact metadata lookup failed | video_id=%s | reason=%s",
+            video_id, exc,
+        )
+        return []
+
+
 def _zefron_duration(value):
     if isinstance(value, (int, float)):
         return max(0, int(value))
@@ -630,6 +668,7 @@ async def search_videos_with_retry(query: str, limit: int = 1) -> list:
 
         # Independent extractors must also return the exact requested ID.
         for provider_name, provider in (
+            ("YouTube oEmbed", _youtube_oembed_lookup_sync),
             ("yt-dlp", _ytdlp_lookup_sync),
             ("YouTube Music", _ytmusic_lookup_sync),
         ):
