@@ -170,6 +170,17 @@ async def start_gp(client, message: Message, _):
     return await add_served_chat(message.chat.id)
 
 
+@app.on_message(filters.service, group=-2)
+async def remove_voice_chat_invite_notice(client, message: Message):
+    """Remove Telegram's service notice when this bot is invited to a voice chat."""
+    invited_users = getattr(message, "video_chat_participants_invited", None) or []
+    if any(user.id == app.id for user in invited_users):
+        try:
+            await message.delete()
+        except Exception as ex:
+            print(f"Could not delete voice-chat invite service message: {ex}")
+
+
 @app.on_message(filters.new_chat_members, group=-1)
 async def welcome(client, message: Message):
     for member in message.new_chat_members:
