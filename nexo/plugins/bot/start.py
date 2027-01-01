@@ -183,6 +183,30 @@ async def welcome(client, message: Message):
                 except Exception:
                     pass
 
+            # Custom notification when an existing group member invites a new member.
+            # Keep the bot's own add-to-group flow below unchanged.
+            if member.id != app.id:
+                inviter = message.from_user.mention if message.from_user else "A group member"
+                invitee = member.mention
+                invite_button = InlineKeyboardMarkup(
+                    [[
+                        InlineKeyboardButton(
+                            "➕ ADD ME IN YOUR GROUP",
+                            url=f"https://t.me/{app.username}?startgroup=true",
+                        )
+                    ]]
+                )
+                await message.reply_text(
+                    (
+                        "✦ <b>ɴᴇxᴏ ᴍᴜsɪᴄ</b> ✦\n\n"
+                        f"» {inviter} invited {invitee} to the group «\n\n"
+                        "<blockquote>— Welcome aboard! Enjoy the music.</blockquote>"
+                    ),
+                    reply_markup=invite_button,
+                    disable_web_page_preview=True,
+                )
+                continue
+
             if member.id == app.id:
                 if message.chat.type != ChatType.SUPERGROUP:
                     await message.reply_text(_["start_4"])
