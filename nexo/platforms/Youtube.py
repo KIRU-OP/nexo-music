@@ -392,9 +392,12 @@ def _ytmusic_artist_catalog_sync(artist_name: str, max_album_pages: int = 30) ->
              re.sub(r"\s+", " ", item.get("artist", "")).strip().casefold() == wanted),
             None,
         )
+        # Never guess an artist profile from a partial search result.
         if not artist:
-            artist = next((item for item in matches if item.get("browseId")), None)
-        if not artist:
+            logger.warning(
+                "YouTube Music exact artist profile not found | artist=%s",
+                artist_name,
+            )
             return []
 
         details = api.get_artist(artist["browseId"]) or {}
@@ -449,9 +452,9 @@ def _ytmusic_artist_catalog_sync(artist_name: str, max_album_pages: int = 30) ->
                 ]
                 if not video_id or not title or video_id in seen:
                     continue
-                # Strict artist lock: do not admit unrelated compilation tracks.
-                if credited and not any(
-                    wanted == re.sub(r"\s+", " ", name).strip().casefold()
+                # Strict artist lock: missing credits are not proof of identity.
+                if not any(
+                    wanted == re.sub(r"\\s+", " ", name).strip().casefold()
                     for name in credited if name
                 ):
                     continue
@@ -479,7 +482,7 @@ def _ytmusic_artist_catalog_sync(artist_name: str, max_album_pages: int = 30) ->
                     "duration": _format_duration(duration),
                     "link": f"https://www.youtube.com/watch?v={video_id}",
                     "thumbnails": [{"url": thumb}],
-                    "channel": {"name": ", ".join(credited) or artist_name},
+                    "channel": {"name": ", ".join(credited)},
                     "artists": credited,
                     "album": album.get("title") or album_data.get("title") or "",
                 })
@@ -1497,10 +1500,28 @@ class YouTubeAPI:
             return text
 
         async def candidate_stream():
-            # Auto Mood uses YouTube Music for every language/mood combination.
-            # Do not fall back to broad YouTube search here: that can mix languages
-            # and silently break the selected mood.
+            # Auto Mood uses YouTube Music. With an artist lock, only the
+            # exact artist's verified discography is eligible; broad mood/language
+            # searches must never introduce tracks by unrelated singers.
             if c.get("automood_active"):
+                if seed_artist:
+                    try:
+                        catalogue = await _get_ytmusic_artist_catalog(seed_artist)
+                    except Exception as err:
+                        logger.warning(
+                            "YouTube Music artist catalogue lookup failed | artist=%s | %s",
+                            seed_artist, err,
+                        )
+                        catalogue = []
+                    for item in catalogue:
+                        yield item
+                    if not catalogue:
+                        logger.info(
+                            "Auto Mood artist-lock: no verified YouTube Music tracks | artist=%s",
+                            seed_artist,
+                        )
+                    return
+
                 if not seed_lang:
                     logger.warning(
                         "Auto Mood paused: seed language could not be verified | video_id=%s | title=%s",
@@ -1510,13 +1531,6 @@ class YouTubeAPI:
                 lang_query = seed_lang.strip()
                 mood_query = (seed_mood or "").strip()
                 ytmusic_queries = []
-                if seed_artist:
-                    if lang_query and mood_query:
-                        ytmusic_queries.append(
-                            f"{seed_artist} {lang_query} {mood_query} songs"
-                        )
-                    elif lang_query:
-                        ytmusic_queries.append(f"{seed_artist} {lang_query} songs")
                 if lang_query and mood_query:
                     ytmusic_queries.extend([
                         f"{lang_query} {mood_query} songs",
@@ -1529,7 +1543,6 @@ class YouTubeAPI:
                     ])
                 elif mood_query:
                     ytmusic_queries.append(f"{mood_query} songs")
-                # Keep query order stable and avoid duplicate API calls.
                 for text in dict.fromkeys(q.strip() for q in ytmusic_queries if q.strip()):
                     for result in await search_ytmusic(text):
                         yield result
