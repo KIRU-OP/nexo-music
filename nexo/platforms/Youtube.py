@@ -1146,8 +1146,7 @@ class YouTubeAPI:
         self._learned_seeds = set()    # jin seed gaano se channel-language seekh chuke
 
     def _has_disallowed_url_chars(self, link: str) -> bool:
-        return any(char in link for char in [";", "&", "|", "$", "
-", "\r", "`"])
+        return any(char in link for char in [";", "&", "|", "$", "\n", "\r", "`"])
 
     def _clean_autoplay_query(self, title: str) -> str:
         if not title:
