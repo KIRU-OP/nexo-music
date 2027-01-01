@@ -380,115 +380,145 @@ _YTMUSIC_ARTIST_CACHE = {}
 _YTMUSIC_CACHE_TTL = 1800
 
 def _ytmusic_artist_catalog_sync(artist_name: str, max_album_pages: int = 30) -> list:
-    """Fetch the paginated public YouTube Music artist discography."""
+    """Search YouTube Music directly for an artist, then expand their discography."""
     try:
         from ytmusicapi import YTMusic
         api = YTMusic()
-        matches = api.search(artist_name, filter="artists", limit=10) or []
-        wanted = re.sub(r"\s+", " ", artist_name or "").strip().casefold()
+        wanted = re.sub(r"\\s+", " ", artist_name or "").strip().casefold()
+        if not wanted:
+            return []
+
+        output, seen = [], set()
+
+        def exact_credit_names(entry):
+            names = []
+            for item in entry.get("artists") or []:
+                if isinstance(item, dict) and item.get("name"):
+                    names.append(str(item["name"]))
+                elif isinstance(item, str) and item.strip():
+                    names.append(item.strip())
+            author = entry.get("author")
+            if isinstance(author, str) and author.strip():
+                names.append(author.strip())
+            return names
+
+        def add_track(track, album_title=""):
+            video_id = track.get("videoId") or track.get("video_id")
+            title = track.get("title")
+            credited = exact_credit_names(track)
+            exact = any(
+                wanted == re.sub(r"\\s+", " ", name).strip().casefold()
+                for name in credited
+            )
+            if not video_id or not title or video_id in seen or not exact:
+                return
+            duration = track.get("duration_seconds")
+            if not duration:
+                raw = str(track.get("duration") or "")
+                try:
+                    duration = sum(
+                        int(part) * (60 ** idx)
+                        for idx, part in enumerate(reversed(raw.split(":")))
+                    )
+                except (TypeError, ValueError):
+                    duration = 0
+            thumbs = track.get("thumbnails") or []
+            thumb = (
+                thumbs[-1].get("url")
+                if thumbs and isinstance(thumbs[-1], dict)
+                else f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg"
+            )
+            seen.add(video_id)
+            output.append({
+                "id": video_id,
+                "title": title,
+                "duration": _format_duration(duration),
+                "link": f"https://www.youtube.com/watch?v={video_id}",
+                "thumbnails": [{"url": thumb}],
+                "channel": {"name": ", ".join(credited)},
+                "artists": credited,
+                "album": album_title or track.get("album", {}).get("name", ""),
+            })
+
+        # Search the artist's actual YouTube Music songs/videos first. The
+        # artist page's albums section is often empty for regional artists.
+        search_queries = (
+            artist_name,
+            f"{artist_name} songs",
+            f"{artist_name} Bhojpuri songs",
+            f"{artist_name} official songs",
+            f"{artist_name} all songs",
+        )
+        for query in search_queries:
+            for filter_name in ("songs", "videos"):
+                try:
+                    matches = api.search(query, filter=filter_name, limit=100) or []
+                except Exception as exc:
+                    logger.warning(
+                        "YouTube Music artist search failed | artist=%s | filter=%s | query=%r | %s",
+                        artist_name, filter_name, query, exc,
+                    )
+                    continue
+                for track in matches:
+                    if isinstance(track, dict):
+                        add_track(track)
+
+        # Expand the exact artist profile when available; do not require the
+        # album list to exist before using the direct search results above.
+        matches = api.search(artist_name, filter="artists", limit=20) or []
         artist = next(
             (item for item in matches
              if item.get("browseId") and
-             re.sub(r"\s+", " ", item.get("artist", "")).strip().casefold() == wanted),
+             re.sub(r"\\s+", " ", str(item.get("artist") or item.get("name") or "")).strip().casefold() == wanted),
             None,
         )
-        # Never guess an artist profile from a partial search result.
-        if not artist:
-            logger.warning(
-                "YouTube Music exact artist profile not found | artist=%s",
-                artist_name,
-            )
-            return []
+        album_count = 0
+        if artist:
+            details = api.get_artist(artist["browseId"]) or {}
+            album_section = details.get("albums") or {}
+            albums = list(album_section.get("results") or [])
+            params = album_section.get("params")
+            seen_pages = set()
+            for _ in range(max(0, int(max_album_pages) - 1)):
+                if not params or params in seen_pages:
+                    break
+                seen_pages.add(params)
+                try:
+                    page = api.get_artist_albums(artist["browseId"], params) or {}
+                except Exception as exc:
+                    logger.warning(
+                        "YouTube Music artist album page failed | artist=%s | %s",
+                        artist_name, exc,
+                    )
+                    break
+                albums.extend(page.get("results") or [])
+                next_params = page.get("params")
+                if not next_params or next_params == params:
+                    break
+                params = next_params
 
-        details = api.get_artist(artist["browseId"]) or {}
-        album_section = details.get("albums") or {}
-        albums = list(album_section.get("results") or [])
-        # YouTube Music returns the artist's discography in pages. Follow its
-        # continuation params instead of silently stopping after the first page.
-        params = album_section.get("params")
-        seen_pages = set()
-        for _ in range(max(0, int(max_album_pages) - 1)):
-            if not params or params in seen_pages:
-                break
-            seen_pages.add(params)
-            try:
-                page = api.get_artist_albums(artist["browseId"], params) or {}
-            except Exception as exc:
-                logger.warning(
-                    "YouTube Music artist album page failed | artist=%s | %s",
-                    artist_name, exc,
-                )
-                break
-            page_items = page.get("results") or []
-            if not page_items:
-                break
-            albums.extend(page_items)
-            next_params = page.get("params")
-            if not next_params or next_params == params:
-                break
-            params = next_params
+            album_ids = set()
+            for album in albums:
+                browse_id = album.get("browseId")
+                if not browse_id or browse_id in album_ids:
+                    continue
+                album_ids.add(browse_id)
+                try:
+                    album_data = api.get_album(browse_id) or {}
+                except Exception as exc:
+                    logger.warning(
+                        "YouTube Music album fetch failed | artist=%s | album=%s | %s",
+                        artist_name, album.get("title"), exc,
+                    )
+                    continue
+                for track in album_data.get("tracks") or []:
+                    if isinstance(track, dict):
+                        add_track(track, album.get("title") or album_data.get("title") or "")
+            album_count = len(album_ids)
 
-        output, seen = [], set()
-        album_ids = set()
-        for album in albums:
-            browse_id = album.get("browseId")
-            if not browse_id or browse_id in album_ids:
-                continue
-            album_ids.add(browse_id)
-            try:
-                album_data = api.get_album(browse_id) or {}
-            except Exception as exc:
-                logger.warning(
-                    "YouTube Music album fetch failed | artist=%s | album=%s | %s",
-                    artist_name, album.get("title"), exc,
-                )
-                continue
-            for track in album_data.get("tracks") or []:
-                video_id = track.get("videoId")
-                title = track.get("title")
-                credited = [
-                    a.get("name", "") for a in (track.get("artists") or [])
-                    if isinstance(a, dict)
-                ]
-                if not video_id or not title or video_id in seen:
-                    continue
-                # Strict artist lock: missing credits are not proof of identity.
-                if not any(
-                    wanted == re.sub(r"\s+", " ", name).strip().casefold()
-                    for name in credited if name
-                ):
-                    continue
-                duration = track.get("duration_seconds")
-                if not duration:
-                    raw = str(track.get("duration") or "")
-                    parts = raw.split(":")
-                    try:
-                        duration = sum(
-                            int(part) * (60 ** idx)
-                            for idx, part in enumerate(reversed(parts))
-                        )
-                    except (TypeError, ValueError):
-                        duration = 0
-                thumbs = track.get("thumbnails") or album_data.get("thumbnails") or []
-                thumb = (
-                    thumbs[-1].get("url")
-                    if thumbs and isinstance(thumbs[-1], dict)
-                    else f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg"
-                )
-                seen.add(video_id)
-                output.append({
-                    "id": video_id,
-                    "title": title,
-                    "duration": _format_duration(duration),
-                    "link": f"https://www.youtube.com/watch?v={video_id}",
-                    "thumbnails": [{"url": thumb}],
-                    "channel": {"name": ", ".join(credited)},
-                    "artists": credited,
-                    "album": album.get("title") or album_data.get("title") or "",
-                })
         logger.info(
-            "YouTube Music full artist catalogue loaded | artist=%s | albums=%s | tracks=%s",
-            artist_name, len(album_ids), len(output),
+            "YouTube Music artist search/catalogue loaded | artist=%s | albums=%s | verified_tracks=%s",
+            artist_name, album_count, len(output),
         )
         return output
     except Exception as exc:
