@@ -379,12 +379,12 @@ def _ytmusic_lookup_sync(query: str, limit: int) -> list:
 _YTMUSIC_ARTIST_CACHE = {}
 _YTMUSIC_CACHE_TTL = 1800
 
-def _ytmusic_artist_catalog_sync(artist_name: str, limit_albums: int = 8) -> list:
-    """Fetch an artist's public YouTube Music album tracks as YouTube video results."""
+def _ytmusic_artist_catalog_sync(artist_name: str, max_album_pages: int = 30) -> list:
+    """Fetch the paginated public YouTube Music artist discography."""
     try:
         from ytmusicapi import YTMusic
         api = YTMusic()
-        matches = api.search(artist_name, filter="artists", limit=6) or []
+        matches = api.search(artist_name, filter="artists", limit=10) or []
         wanted = re.sub(r"\s+", " ", artist_name or "").strip().casefold()
         artist = next(
             (item for item in matches
@@ -396,26 +396,60 @@ def _ytmusic_artist_catalog_sync(artist_name: str, limit_albums: int = 8) -> lis
             artist = next((item for item in matches if item.get("browseId")), None)
         if not artist:
             return []
+
         details = api.get_artist(artist["browseId"]) or {}
-        albums = ((details.get("albums") or {}).get("results") or [])[:limit_albums]
+        album_section = details.get("albums") or {}
+        albums = list(album_section.get("results") or [])
+        # YouTube Music returns the artist's discography in pages. Follow its
+        # continuation params instead of silently stopping after the first page.
+        params = album_section.get("params")
+        seen_pages = set()
+        for _ in range(max(0, int(max_album_pages) - 1)):
+            if not params or params in seen_pages:
+                break
+            seen_pages.add(params)
+            try:
+                page = api.get_artist_albums(artist["browseId"], params) or {}
+            except Exception as exc:
+                logger.warning(
+                    "YouTube Music artist album page failed | artist=%s | %s",
+                    artist_name, exc,
+                )
+                break
+            page_items = page.get("results") or []
+            if not page_items:
+                break
+            albums.extend(page_items)
+            next_params = page.get("params")
+            if not next_params or next_params == params:
+                break
+            params = next_params
+
         output, seen = [], set()
+        album_ids = set()
         for album in albums:
             browse_id = album.get("browseId")
-            if not browse_id:
+            if not browse_id or browse_id in album_ids:
                 continue
+            album_ids.add(browse_id)
             try:
                 album_data = api.get_album(browse_id) or {}
             except Exception as exc:
-                logger.warning("YouTube Music album fetch failed | artist=%s | album=%s | %s",
-                               artist_name, album.get("title"), exc)
+                logger.warning(
+                    "YouTube Music album fetch failed | artist=%s | album=%s | %s",
+                    artist_name, album.get("title"), exc,
+                )
                 continue
             for track in album_data.get("tracks") or []:
                 video_id = track.get("videoId")
                 title = track.get("title")
-                credited = [a.get("name", "") for a in (track.get("artists") or [])]
+                credited = [
+                    a.get("name", "") for a in (track.get("artists") or [])
+                    if isinstance(a, dict)
+                ]
                 if not video_id or not title or video_id in seen:
                     continue
-                # Strict artist lock: do not admit unrelated tracks from a compilation.
+                # Strict artist lock: do not admit unrelated compilation tracks.
                 if credited and not any(
                     wanted == re.sub(r"\s+", " ", name).strip().casefold()
                     for name in credited if name
@@ -426,13 +460,18 @@ def _ytmusic_artist_catalog_sync(artist_name: str, limit_albums: int = 8) -> lis
                     raw = str(track.get("duration") or "")
                     parts = raw.split(":")
                     try:
-                        duration = sum(int(part) * (60 ** idx)
-                                       for idx, part in enumerate(reversed(parts)))
+                        duration = sum(
+                            int(part) * (60 ** idx)
+                            for idx, part in enumerate(reversed(parts))
+                        )
                     except (TypeError, ValueError):
                         duration = 0
                 thumbs = track.get("thumbnails") or album_data.get("thumbnails") or []
-                thumb = (thumbs[-1].get("url") if thumbs else
-                         f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg")
+                thumb = (
+                    thumbs[-1].get("url")
+                    if thumbs and isinstance(thumbs[-1], dict)
+                    else f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg"
+                )
                 seen.add(video_id)
                 output.append({
                     "id": video_id,
@@ -444,9 +483,16 @@ def _ytmusic_artist_catalog_sync(artist_name: str, limit_albums: int = 8) -> lis
                     "artists": credited,
                     "album": album.get("title") or album_data.get("title") or "",
                 })
+        logger.info(
+            "YouTube Music full artist catalogue loaded | artist=%s | albums=%s | tracks=%s",
+            artist_name, len(album_ids), len(output),
+        )
         return output
     except Exception as exc:
-        logger.warning("YouTube Music artist catalogue failed | artist=%s | %s", artist_name, exc)
+        logger.warning(
+            "YouTube Music artist catalogue failed | artist=%s | %s",
+            artist_name, exc,
+        )
         return []
 
 async def _get_ytmusic_artist_catalog(artist_name: str) -> list:
