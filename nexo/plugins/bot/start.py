@@ -191,7 +191,7 @@ async def welcome(client, message: Message):
                 invite_button = InlineKeyboardMarkup(
                     [[
                         InlineKeyboardButton(
-                            "➕ ADD ME IN YOUR GROUP",
+                            "➕ ᴀᴅᴅ ᴍᴇ ɪɴ ʏᴏᴜʀ ɢʀᴏᴜᴘ",
                             url=f"https://t.me/{app.username}?startgroup=true",
                         )
                     ]]
