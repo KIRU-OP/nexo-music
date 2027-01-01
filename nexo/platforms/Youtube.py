@@ -1548,7 +1548,7 @@ class YouTubeAPI:
                     yield item
 
                 art_qs = build_artist_queries(seed_artist, seed_lang or "")
-                plain = [q for q in art_qs if not re.search(r"\\b(?:19|20)\\d\\d\\b", q)]
+                plain = [q for q in art_qs if not re.search(r"\b(?:19|20)\d\d\b", q)]
                 yearly = [q for q in art_qs if q not in plain]
                 random.shuffle(plain)
                 random.shuffle(yearly)
