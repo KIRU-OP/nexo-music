@@ -1652,16 +1652,9 @@ class Call:
         ):
             return False
 
-        # An exhausted artist/mood search must never disconnect the assistant.
-        # Leave playback idle and keep the call alive so a later manual request
-        # can resume without forcing the assistant to rejoin.
+        # No matching autoplay track was found. Do not leave an idle
+        # assistant occupying the voice chat when there is nothing to play.
         if allow_autoplay and finished_track and await get_autoplay(chat_id):
-            _cancel_playback_watchdog(chat_id)
-            await remove_active_video_chat(chat_id)
-            await remove_active_chat(chat_id)
-            await music_off(chat_id)
-            self._active_stream_specs.pop(chat_id, None)
-            self._stream_generations.pop(chat_id, None)
             original_chat_id = (
                 finished_track.get("chat_id", chat_id)
                 if isinstance(finished_track, dict)
@@ -1672,7 +1665,7 @@ class Call:
                 await app.send_message(
                     original_chat_id,
                     f"🎵 {mode}: Is artist ke matching fresh songs nahi mile. "
-                    "Assistant VC mein connected rahega; koi random song nahi bajaya gaya.",
+                    "Assistant VC se disconnect ho raha hai; random song nahi bajaya gaya.",
                 )
             except Exception as err:
                 LOGGER(__name__).debug(
@@ -1680,11 +1673,6 @@ class Call:
                     chat_id,
                     err,
                 )
-            LOGGER(__name__).info(
-                "Autoplay found no matching track; keeping assistant in VC | chat_id=%s",
-                chat_id,
-            )
-            return True
 
         await _clear_(chat_id)
         if chat_id in self.active_calls:
