@@ -1535,10 +1535,20 @@ class YouTubeAPI:
                         yield result
                 return
 
-            # 0) ARTIST-LOCK: seed ke artist ke hi gaane pehle (Hindi / dusre artist par switch nahi)
+            # 0) ARTIST-LOCK: pehle poori public YouTube Music discography,
+            # phir artist-specific YouTube searches. Search metadata ki kami se
+            # valid catalogue tracks miss nahi hone chahiye.
             if seed_artist:
+                try:
+                    catalogue = await _get_ytmusic_artist_catalog(seed_artist)
+                except Exception as err:
+                    logger.warning("YouTube Music artist catalogue lookup failed | artist=%s | %s", seed_artist, err)
+                    catalogue = []
+                for item in catalogue:
+                    yield item
+
                 art_qs = build_artist_queries(seed_artist, seed_lang or "")
-                plain = [q for q in art_qs if not re.search(r"\b(?:19|20)\d\d\b", q)]
+                plain = [q for q in art_qs if not re.search(r"\\b(?:19|20)\\d\\d\\b", q)]
                 yearly = [q for q in art_qs if q not in plain]
                 random.shuffle(plain)
                 random.shuffle(yearly)
@@ -1546,10 +1556,10 @@ class YouTubeAPI:
                     for r in await search_page(text):
                         yield r
                     if len(pool) >= 3:
-                        return                      # artist ke kaafi gaane mil gaye
+                        return
                 if pool:
                     return
-                if AUTOPLAY_ARTIST_STRICT:          # lock NAHI todna: dusre artist ka gaana nahi chalega
+                if AUTOPLAY_ARTIST_STRICT:
                     logger.info("Autoplay: %r ke fresh gaane khatam -- artist-lock strict, stop", seed_artist)
                     return
                 artist_phase["on"] = False
@@ -1617,8 +1627,16 @@ class YouTubeAPI:
                 age = _age_days(candidate.get("publishedTime"))
                 if is_remix(candidate.get("title") or "", ch_name or ""):
                     continue                                # remix / DJ / lofi / slowed -- kabhi nahi
-                art_hit = bool(seed_artist) and _artist_hit(seed_artist, candidate.get("title") or "", ch_name or "")
-                if artist_phase["on"] and not art_hit:     # artist-lock: dusre artist ka gaana nahi
+                credited_artists = candidate.get("artists") or []
+                credited_text = " ".join(
+                    str(item.get("name") or "") if isinstance(item, dict) else str(item or "")
+                    for item in credited_artists
+                )
+                art_hit = bool(seed_artist) and (
+                    _artist_hit(seed_artist, candidate.get("title") or "", ch_name or "")
+                    or (bool(credited_text) and _artist_hit(seed_artist, candidate.get("title") or "", credited_text))
+                )
+                if artist_phase["on"] and not art_hit:
                     continue
 
                 formatted = self._format_autoplay_candidate(candidate, videoid, max_duration)
