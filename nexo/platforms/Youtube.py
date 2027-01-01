@@ -1334,8 +1334,7 @@ class YouTubeAPI:
         )
         stdout, stderr = await proc.communicate()
         if stdout:
-            return 1, stdout.decode().split("
-")[0]
+            return 1, stdout.decode().split("\n")[0]
         else:
             return 0, stderr.decode()
 
@@ -1364,8 +1363,7 @@ class YouTubeAPI:
         )
         playlist = await shell_cmd(args)
         try:
-            result = playlist.split("
-")
+            result = playlist.split("\n")
             for key in result:
                 if key == "":
                     result.remove(key)
