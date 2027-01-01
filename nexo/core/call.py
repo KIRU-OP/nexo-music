@@ -1652,15 +1652,10 @@ class Call:
         ):
             return False
 
-        # No verified mood match is not a reason to remove the assistant from
-        # the voice chat. Keep Auto Mood enabled and leave playback idle so a
-        # later manual request can start without requiring the assistant to rejoin.
-        if (
-            allow_autoplay
-            and finished_track
-            and await get_autoplay(chat_id)
-            and await get_automood(chat_id)
-        ):
+        # An exhausted artist/mood search must never disconnect the assistant.
+        # Leave playback idle and keep the call alive so a later manual request
+        # can resume without forcing the assistant to rejoin.
+        if allow_autoplay and finished_track and await get_autoplay(chat_id):
             _cancel_playback_watchdog(chat_id)
             await remove_active_video_chat(chat_id)
             await remove_active_chat(chat_id)
@@ -1672,20 +1667,21 @@ class Call:
                 if isinstance(finished_track, dict)
                 else chat_id
             )
+            mode = "Auto Mood" if await get_automood(chat_id) else "Auto Play"
             try:
                 await app.send_message(
                     original_chat_id,
-                    "🎵 Auto Mood: Is mood ka matching song nahi mila. "
+                    f"🎵 {mode}: Is artist ke matching fresh songs nahi mile. "
                     "Assistant VC mein connected rahega; koi random song nahi bajaya gaya.",
                 )
             except Exception as err:
                 LOGGER(__name__).debug(
-                    "Unable to send Auto Mood no-match notice | chat_id=%s | %s",
+                    "Unable to send autoplay no-match notice | chat_id=%s | %s",
                     chat_id,
                     err,
                 )
             LOGGER(__name__).info(
-                "Auto Mood found no verified match; keeping assistant in VC | chat_id=%s",
+                "Autoplay found no matching track; keeping assistant in VC | chat_id=%s",
                 chat_id,
             )
             return True
