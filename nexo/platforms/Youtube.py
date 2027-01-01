@@ -454,7 +454,7 @@ def _ytmusic_artist_catalog_sync(artist_name: str, max_album_pages: int = 30) ->
                     continue
                 # Strict artist lock: missing credits are not proof of identity.
                 if not any(
-                    wanted == re.sub(r"\\s+", " ", name).strip().casefold()
+                    wanted == re.sub(r"\s+", " ", name).strip().casefold()
                     for name in credited if name
                 ):
                     continue
