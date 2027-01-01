@@ -384,7 +384,7 @@ def _ytmusic_artist_catalog_sync(artist_name: str, max_album_pages: int = 30) ->
     try:
         from ytmusicapi import YTMusic
         api = YTMusic()
-        wanted = re.sub(r"\\s+", " ", artist_name or "").strip().casefold()
+        wanted = re.sub(r"\s+", " ", artist_name or "").strip().casefold()
         if not wanted:
             return []
 
@@ -407,7 +407,7 @@ def _ytmusic_artist_catalog_sync(artist_name: str, max_album_pages: int = 30) ->
             title = track.get("title")
             credited = exact_credit_names(track)
             exact = any(
-                wanted == re.sub(r"\\s+", " ", name).strip().casefold()
+                wanted == re.sub(r"\s+", " ", name).strip().casefold()
                 for name in credited
             )
             if not video_id or not title or video_id in seen or not exact:
@@ -437,7 +437,7 @@ def _ytmusic_artist_catalog_sync(artist_name: str, max_album_pages: int = 30) ->
                 "thumbnails": [{"url": thumb}],
                 "channel": {"name": ", ".join(credited)},
                 "artists": credited,
-                "album": album_title or track.get("album", {}).get("name", ""),
+                "album": album_title or (\n                    (track.get("album") or {}).get("name", "")\n                    if isinstance(track.get("album"), dict) else str(track.get("album") or "")\n                ),
             })
 
         # Search the artist's actual YouTube Music songs/videos first. The
@@ -469,7 +469,7 @@ def _ytmusic_artist_catalog_sync(artist_name: str, max_album_pages: int = 30) ->
         artist = next(
             (item for item in matches
              if item.get("browseId") and
-             re.sub(r"\\s+", " ", str(item.get("artist") or item.get("name") or "")).strip().casefold() == wanted),
+             re.sub(r"\s+", " ", str(item.get("artist") or item.get("name") or "")).strip().casefold() == wanted),
             None,
         )
         album_count = 0
