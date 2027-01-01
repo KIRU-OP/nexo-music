@@ -437,7 +437,9 @@ def _ytmusic_artist_catalog_sync(artist_name: str, max_album_pages: int = 30) ->
                 "thumbnails": [{"url": thumb}],
                 "channel": {"name": ", ".join(credited)},
                 "artists": credited,
-                "album": album_title or (\n                    (track.get("album") or {}).get("name", "")\n                    if isinstance(track.get("album"), dict) else str(track.get("album") or "")\n                ),
+                "album": album_title or (
+                    (track.get("album") or {}).get("name", "")\n                    if isinstance(track.get("album"), dict) else str(track.get("album") or "")
+                ),
             })
 
         # Search the artist's actual YouTube Music songs/videos first. The
