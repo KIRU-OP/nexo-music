@@ -438,7 +438,8 @@ def _ytmusic_artist_catalog_sync(artist_name: str, max_album_pages: int = 30) ->
                 "channel": {"name": ", ".join(credited)},
                 "artists": credited,
                 "album": album_title or (
-                    (track.get("album") or {}).get("name", "")\n                    if isinstance(track.get("album"), dict) else str(track.get("album") or "")
+                    (track.get("album") or {}).get("name", "")
+                    if isinstance(track.get("album"), dict) else str(track.get("album") or "")
                 ),
             })
 
@@ -876,7 +877,8 @@ async def check_file_size(link):
         )
         stdout, stderr = await proc.communicate()
         if proc.returncode != 0:
-            print(f'Error:\n{stderr.decode()}')
+            print(f'Error:
+{stderr.decode()}')
             return None
         return json.loads(stdout.decode())
 
@@ -1145,7 +1147,8 @@ class YouTubeAPI:
         self._learned_seeds = set()    # jin seed gaano se channel-language seekh chuke
 
     def _has_disallowed_url_chars(self, link: str) -> bool:
-        return any(char in link for char in [";", "&", "|", "$", "\n", "\r", "`"])
+        return any(char in link for char in [";", "&", "|", "$", "
+", "\r", "`"])
 
     def _clean_autoplay_query(self, title: str) -> str:
         if not title:
@@ -1333,7 +1336,8 @@ class YouTubeAPI:
         )
         stdout, stderr = await proc.communicate()
         if stdout:
-            return 1, stdout.decode().split("\n")[0]
+            return 1, stdout.decode().split("
+")[0]
         else:
             return 0, stderr.decode()
 
@@ -1362,7 +1366,8 @@ class YouTubeAPI:
         )
         playlist = await shell_cmd(args)
         try:
-            result = playlist.split("\n")
+            result = playlist.split("
+")
             for key in result:
                 if key == "":
                     result.remove(key)
