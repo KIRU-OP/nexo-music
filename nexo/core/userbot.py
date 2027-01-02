@@ -44,7 +44,7 @@ class Userbot:
             config.API_ID,
             config.API_HASH,
             session_string=str(config.STRING1),
-            no_updates=True,
+            no_updates=False,
             workers=max(2, int(os.getenv("NEXO_ASSISTANT_WORKERS", "4"))),
         )
         self.two = Client(
